@@ -47,9 +47,13 @@ class EngineSpec:
         """
         if self.integration == "fenced":
             return {"available": True, "mechanism": "fenced-defensive-worker", "path": None}
-        path = self._probe() if self._probe else None
-        return {"available": bool(path), "mechanism": "native-cli" if path else "unavailable",
-                "path": path}
+        probed = self._probe() if self._probe else None
+        if not probed:
+            return {"available": False, "mechanism": "unavailable", "path": None}
+        # A filesystem path means a native binary; any other token names a built-in driver.
+        if isinstance(probed, str) and probed.startswith("/"):
+            return {"available": True, "mechanism": "native-cli", "path": probed}
+        return {"available": True, "mechanism": "builtin-analyzer", "path": None}
 
 
 def _which(*names: str) -> Optional[str]:
@@ -123,6 +127,17 @@ ENGINE_CATALOG: List[EngineSpec] = [
         safety_notes="Reads artifacts/images; no traffic to the live target.",
         capabilities=["dependencies", "container-image", "iac-misconfig", "secrets"],
         _probe=lambda: _which("trivy", "trivy.exe"),
+    ),
+    EngineSpec(
+        id="leaked_infra", name="Leaked-infrastructure exposure", vendor="Noospire",
+        source_url="https://owasp.org/www-project-web-security-testing-guide/",
+        category="DISCOVERY", integration="adapter", requires_ownership=False,
+        default_enabled=True, destructive=False,
+        description="Flags exposed sensitive files (.env/.git/backups), leaked secrets and verbose version disclosure.",
+        safety_notes=("Bounded same-origin GETs of well-known sensitive paths; read-only; "
+                      "secrets are redacted and never stored. SSRF-guarded fetch is staged in the worker."),
+        capabilities=["exposed-dotfiles", "git-svn-metadata", "backup-archives", "secret-leak", "version-disclosure"],
+        _probe=lambda: "analyzer",  # pure analyzer is always present; fetch wiring is staged
     ),
     EngineSpec(
         id="sqlmap", name="SQLmap injection probe", vendor="sqlmap project",
