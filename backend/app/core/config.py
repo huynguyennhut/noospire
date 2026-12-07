@@ -42,6 +42,18 @@ class Settings(BaseSettings):
     SMTP_FROM: str = os.getenv("SENTINEL_SMTP_FROM", "noospire@localhost")
     SMTP_STARTTLS: bool = os.getenv("SENTINEL_SMTP_STARTTLS", "true").lower() in ("true", "1", "yes")
 
+    # AI assistant assessor (Phase 5). Provider-agnostic over HTTP; default provider is
+    # Claude. The platform key is the default; an organization may bring its own key
+    # (stored encrypted, never logged). No key configured = coverage gap, not a fake PASS.
+    AI_PROVIDER: str = os.getenv("SENTINEL_AI_PROVIDER", "anthropic")
+    ANTHROPIC_API_KEY: Optional[str] = os.getenv("SENTINEL_ANTHROPIC_API_KEY", os.getenv("ANTHROPIC_API_KEY", None))
+    AI_MODEL: str = os.getenv("SENTINEL_AI_MODEL", "claude-opus-4-8")
+    AI_API_BASE: str = os.getenv("SENTINEL_AI_API_BASE", "https://api.anthropic.com")
+    AI_ANTHROPIC_VERSION: str = os.getenv("SENTINEL_AI_ANTHROPIC_VERSION", "2023-06-01")
+    AI_MAX_TOKENS: int = int(os.getenv("SENTINEL_AI_MAX_TOKENS", "2048"))
+    AI_TIMEOUT: int = int(os.getenv("SENTINEL_AI_TIMEOUT", "60"))
+    AI_MAX_FINDINGS: int = int(os.getenv("SENTINEL_AI_MAX_FINDINGS", "60"))
+
     # Sole Owner Authority (R5)
     SOLE_OWNER_EMAIL: str = os.getenv("SENTINEL_SOLE_OWNER_EMAIL", "dangnhutnguyen0910@gmail.com")
     SOLE_OWNER_ACCOUNT_ID: str = os.getenv(

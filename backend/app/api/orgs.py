@@ -25,7 +25,8 @@ from backend.app.api.deps import (
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.notifications import dispatch_event, _deliver
-from backend.app.core.security import generate_api_key, get_password_hash
+from backend.app.core.security import encrypt_secret, generate_api_key, get_password_hash
+from backend.app.core.ai_assistant import ORG_KEY_SETTING, resolve_key
 from backend.app.models.api_key import ApiKey, DEFAULT_API_KEY_SCOPES
 from backend.app.models.notification import ChannelType, NotificationChannel
 from backend.app.models.base import AdminAuditLog
@@ -347,6 +348,78 @@ async def test_channel(
     result = await _deliver(ch, "Noospire test notification",
                             "This is a test message from your Noospire organization.")
     return {"channel_id": str(ch.id), "type": ch.channel_type, "result": result}
+
+
+class AiKeyUpdateRequest(BaseModel):
+    api_key: str = Field(..., min_length=8, max_length=512,
+                         description="Provider API key (e.g. Anthropic). Stored encrypted; shown never again.")
+
+
+class AiKeyStatus(BaseModel):
+    configured: bool          # org has its own BYO key
+    effective_source: str     # "org" | "platform" | "none" — what an assessment would actually use
+    model: str                # the model assessments will run with
+
+
+@router.put("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def set_ai_key(
+    org_id: uuid.UUID,
+    payload: AiKeyUpdateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Store the organization's bring-your-own provider key, encrypted at rest.
+
+    The key is encrypted with a key derived from SECRET_KEY and is never returned or logged.
+    """
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    enc = encrypt_secret(payload.api_key.strip())
+    # Reassign (not in-place mutate) so SQLAlchemy persists the JSON column change.
+    org.settings = {**(org.settings or {}), ORG_KEY_SETTING: enc}
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="AI_KEY_SET", details=f"org={org_id}", ip_address="local"))
+    await db.commit()
+    key, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=True, effective_source=source, model=settings.AI_MODEL)
+
+
+@router.get("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def get_ai_key_status(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Report whether a BYO key is set and which key an assessment would use. Never returns the secret."""
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    _, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=bool((org.settings or {}).get(ORG_KEY_SETTING)),
+                       effective_source=source, model=settings.AI_MODEL)
+
+
+@router.delete("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def delete_ai_key(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Remove the organization's BYO key; assessments fall back to the platform key (if any)."""
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    new_settings = {k: v for k, v in (org.settings or {}).items() if k != ORG_KEY_SETTING}
+    org.settings = new_settings
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="AI_KEY_DELETE", details=f"org={org_id}", ip_address="local"))
+    await db.commit()
+    _, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=False, effective_source=source, model=settings.AI_MODEL)
 
 
 __all__ = ["router"]

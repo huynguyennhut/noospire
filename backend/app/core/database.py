@@ -50,6 +50,7 @@ async def init_db() -> None:
     import backend.app.models.organization
     import backend.app.models.api_key
     import backend.app.models.notification
+    import backend.app.models.ai_assessment
     import backend.app.models.proof
     import backend.app.models.scope
     import backend.app.models.asset

@@ -42,6 +42,35 @@ def api_key_prefix(full_key: str) -> Optional[str]:
     return parts[0] if parts and parts[0] else None
 
 
+def _fernet() -> "Fernet":
+    """Build a Fernet from a key deterministically derived from SECRET_KEY.
+
+    Used to encrypt tenant-supplied provider secrets (e.g. a bring-your-own Claude
+    API key) at rest. The derived key never leaves memory and secrets are never logged.
+    """
+    import base64
+    from cryptography.fernet import Fernet
+    digest = hashlib.sha256((settings.SECRET_KEY or "").encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(plaintext: str) -> str:
+    """Encrypt a secret for storage. Returns a urlsafe token string."""
+    if plaintext is None:
+        raise ValueError("cannot encrypt None")
+    return _fernet().encrypt(plaintext.encode("utf-8")).decode("ascii")
+
+
+def decrypt_secret(token: Optional[str]) -> Optional[str]:
+    """Decrypt a stored secret. Returns None on any failure (never raises/logs the value)."""
+    if not token:
+        return None
+    try:
+        return _fernet().decrypt(token.encode("ascii")).decode("utf-8")
+    except Exception:
+        return None
+
+
 def get_password_hash(password: str) -> str:
     """Hash a password using PBKDF2-HMAC-SHA256 with 100,000 iterations and a random salt."""
     salt = os.urandom(16)

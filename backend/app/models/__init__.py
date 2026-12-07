@@ -2,6 +2,7 @@ from backend.app.models.base import Base, GUID, TimestampMixin, User, UTCDateTim
 from backend.app.models.organization import Organization, OrganizationMembership
 from backend.app.models.api_key import ApiKey
 from backend.app.models.notification import NotificationChannel
+from backend.app.models.ai_assessment import AiAssessment
 from backend.app.models.asset import Asset
 from backend.app.models.finding import NormalizedFinding
 from backend.app.models.scan import Scan, ScanLog, ScanBatch, EngineExecution
@@ -31,6 +32,7 @@ __all__ = [
     "OrganizationMembership",
     "ApiKey",
     "NotificationChannel",
+    "AiAssessment",
     "Asset",
     "NormalizedFinding",
     "Scan",
