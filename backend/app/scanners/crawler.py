@@ -62,8 +62,9 @@ class AsyncBFSCrawler:
         max_pages: int = 50,
         rate_limit_delay: float = 0.05,
         timeout: float = 8.0,
-        user_agent: str = "NOOSFORGE-Security-Intelligence-Crawler/1.0 (+https://empire.edu.vn)",
+        user_agent: str = "NOOSPIRE-Security-Intelligence-Crawler/1.0",
         concurrency: int = 4,
+        follow_redirects: bool = True,
     ) -> None:
         self.max_depth = max_depth
         self.max_pages = max_pages
@@ -71,6 +72,9 @@ class AsyncBFSCrawler:
         self.timeout = timeout
         self.user_agent = user_agent
         self.concurrency = concurrency
+        # Onboarding discovery disables redirect-following so a same-origin URL cannot
+        # 3xx-escape to an internal host (SSRF). Legacy callers keep following redirects.
+        self.follow_redirects = follow_redirects
 
         self._href_regex = re.compile(r"""(?:href|src|action)\s*=\s*["']([^"'\s>]+)["']""", re.IGNORECASE)
         self._title_regex = re.compile(r"""<title(?:\s+[^>]*)?>([^<]+)</title>""", re.IGNORECASE)
@@ -155,7 +159,7 @@ class AsyncBFSCrawler:
         async with httpx.AsyncClient(
             timeout=self.timeout,
             verify=False,
-            follow_redirects=True,
+            follow_redirects=self.follow_redirects,
             headers=headers,
         ) as client:
             while queue and len(visited) < self.max_pages:
