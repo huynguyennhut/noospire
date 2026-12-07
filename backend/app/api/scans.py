@@ -264,6 +264,12 @@ async def create_batch_scan(
 
         # Developer Scoping Enforcement (R5)
         _scope = await load_scope(current_user, db)
+        # Organization must be approved (ACTIVE) before scans can be dispatched.
+        if not (_scope.platform_admin or _scope.org_active):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Organization is pending approval or suspended; scanning is disabled.",
+            )
         if not _scope.estate_wide:
             unauthorized = [a.id for a in assets if not _scope.can(a.id, "SCAN")]
             if unauthorized:
@@ -487,7 +493,7 @@ async def launch_ultra_scan(
         {
             "id": str(a.id), "target_locator": a.target_locator,
             "asset_type": a.asset_type, "is_out_of_scope": False, "is_alias": False,
-            "environment": a.environment, "tenant": "empire_edu",
+            "environment": a.environment, "tenant": str(a.organization_id or "default"),
             "identity": "unauthenticated",
         }
         for a in db_assets

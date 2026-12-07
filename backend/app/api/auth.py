@@ -30,6 +30,7 @@ from backend.app.core.database import get_db
 from backend.app.core.security import create_access_token, decode_access_token, get_password_hash, verify_password
 from backend.app.models.asset import Asset
 from backend.app.models.base import AdminAuditLog
+from backend.app.models.organization import DEFAULT_ORG_ID, Organization, OrganizationMembership, OrgStatus
 from backend.app.models.user import RevokedToken, User, UserAssetGrant, UserRole
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -59,6 +60,15 @@ class BootstrapResponse(BaseModel):
     username: str
     email: str
     id: str
+
+
+class SignupRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64)
+    email: str = Field(..., max_length=256)
+    password: str = Field(..., min_length=12, max_length=128)
+    organization_name: str = Field(..., min_length=2, max_length=255)
+    # Business profile for admin review (website, company size, contact, use-case...).
+    profile: dict = Field(default_factory=dict)
 
 
 class UserProfile(BaseModel):
@@ -186,6 +196,14 @@ async def bootstrap_owner(db: AsyncSession, username: str, email: str, password:
         is_superuser=True,
     )
     db.add(owner)
+    # Ensure the default organization exists and the owner is a member of it, so the
+    # owner also resolves correctly in multi-tenant mode and self-host backfill.
+    default_org = await db.get(Organization, DEFAULT_ORG_ID)
+    if default_org is None:
+        db.add(Organization(id=DEFAULT_ORG_ID, name=settings.DEFAULT_ORG_NAME, slug="default"))
+    db.add(OrganizationMembership(
+        organization_id=DEFAULT_ORG_ID, user_id=owner.id, role=UserRole.OWNER.value,
+    ))
     db.add(AdminAuditLog(
         user_id=str(owner.id), username=owner.username, action="SYSTEM_BOOTSTRAP",
         details=f"Sole owner bound to immutable id={owner.id}. Bootstrap locked.", ip_address="local",
@@ -222,6 +240,51 @@ async def bootstrap_initial_admin(
     owner = await bootstrap_owner(db, payload.username, payload.email, payload.password)
     return BootstrapResponse(message="Sole owner created; bootstrap locked.", username=owner.username,
                              email=owner.email, id=str(owner.id))
+
+
+def _slugify(name: str) -> str:
+    base = "".join(c if c.isalnum() else "-" for c in name.strip().lower()).strip("-")
+    base = "-".join(filter(None, base.split("-")))[:96] or "org"
+    return f"{base}-{secrets.token_hex(3)}"
+
+
+@router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+async def signup(payload: SignupRequest, request: Request, response: Response,
+                 db: AsyncSession = Depends(get_db)) -> Any:
+    """Self-serve registration (hosted multi-tenant only): creates a user, a new
+    organization, and an OWNER membership, then starts a session."""
+    if not settings.MULTI_TENANT:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+    username = payload.username.strip()
+    email = payload.email.strip().lower()
+    dup = await db.execute(select(User.id).where(or_(User.username == username, User.email == email)))
+    if dup.first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username or email already exists.")
+
+    user = User(
+        username=username, email=email, hashed_password=get_password_hash(payload.password),
+        role=UserRole.OWNER.value, is_active=True, is_superuser=False,
+    )
+    # New organizations await platform-admin approval before they can deploy.
+    org = Organization(
+        name=payload.organization_name.strip(), slug=_slugify(payload.organization_name),
+        status=OrgStatus.PENDING_APPROVAL.value, profile=payload.profile or {},
+    )
+    db.add(user)
+    db.add(org)
+    await db.flush()  # assign ids
+    db.add(OrganizationMembership(organization_id=org.id, user_id=user.id, role=UserRole.OWNER.value))
+    _audit(db, user, "SIGNUP", f"org={org.id} slug={org.slug} status=PENDING_APPROVAL", request)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Account or organization already exists.")
+
+    token = _issue(user)
+    _set_session_cookies(response, token)
+    return {"access_token": token, "token_type": "bearer", "user": _profile(user)}
 
 
 @router.post("/login", response_model=TokenResponse)

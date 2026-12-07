@@ -47,6 +47,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     # Ensure all models are registered with Base metadata before creating tables
     import backend.app.models.user
+    import backend.app.models.organization
     import backend.app.models.proof
     import backend.app.models.scope
     import backend.app.models.asset
@@ -78,6 +79,57 @@ async def init_db() -> None:
             capacity_columns = [r[1] for r in (await conn.execute(text("PRAGMA table_info(capacity_settings)"))).fetchall()]
             if capacity_columns and "emergency_stop_active" not in capacity_columns:
                 await conn.execute(text("ALTER TABLE capacity_settings ADD COLUMN emergency_stop_active BOOLEAN NOT NULL DEFAULT 0"))
+
+            # Multi-tenancy: assets gain an organization_id; backfill existing rows to a
+            # default organization so single-tenant / self-host deployments keep working.
+            try:
+                asset_cols = [r[1] for r in (await conn.execute(text("PRAGMA table_info(assets)"))).fetchall()]
+                if asset_cols and "organization_id" not in asset_cols:
+                    await conn.execute(text("ALTER TABLE assets ADD COLUMN organization_id CHAR(36)"))
+                if asset_cols:
+                    from backend.app.models.organization import DEFAULT_ORG_ID, DEFAULT_ORG_SLUG
+                    from datetime import datetime, timezone
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    # Onboarding/approval lifecycle columns on organizations.
+                    org_cols = [r[1] for r in (await conn.execute(text("PRAGMA table_info(organizations)"))).fetchall()]
+                    if org_cols:
+                        if "status" not in org_cols:
+                            await conn.execute(text("ALTER TABLE organizations ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE'"))
+                        if "profile" not in org_cols:
+                            await conn.execute(text("ALTER TABLE organizations ADD COLUMN profile TEXT NOT NULL DEFAULT '{}'"))
+                        if "reviewed_by" not in org_cols:
+                            await conn.execute(text("ALTER TABLE organizations ADD COLUMN reviewed_by VARCHAR(128)"))
+                        if "reviewed_at" not in org_cols:
+                            await conn.execute(text("ALTER TABLE organizations ADD COLUMN reviewed_at TIMESTAMP"))
+                        if "review_note" not in org_cols:
+                            await conn.execute(text("ALTER TABLE organizations ADD COLUMN review_note TEXT"))
+                    await conn.execute(
+                        text(
+                            "INSERT OR IGNORE INTO organizations "
+                            "(id, name, slug, plan, is_active, status, profile, settings, created_at, updated_at) "
+                            "VALUES (:id, :name, :slug, 'free', 1, 'ACTIVE', '{}', '{}', :now, :now)"
+                        ),
+                        {"id": str(DEFAULT_ORG_ID), "name": settings.DEFAULT_ORG_NAME,
+                         "slug": DEFAULT_ORG_SLUG, "now": now_iso},
+                    )
+                    await conn.execute(
+                        text("UPDATE assets SET organization_id = :oid WHERE organization_id IS NULL"),
+                        {"oid": str(DEFAULT_ORG_ID)},
+                    )
+                    # Make the sole owner a member of the default org (if the owner row exists).
+                    await conn.execute(
+                        text(
+                            "INSERT OR IGNORE INTO organization_memberships "
+                            "(id, organization_id, user_id, role, created_at, updated_at) "
+                            "SELECT lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||"
+                            "substr(lower(hex(randomblob(2))),2)||'-a'||substr(lower(hex(randomblob(2))),2)||'-'||"
+                            "lower(hex(randomblob(6))), :oid, id, 'OWNER', :now, :now "
+                            "FROM users WHERE id = :owner_id"
+                        ),
+                        {"oid": str(DEFAULT_ORG_ID), "owner_id": settings.SOLE_OWNER_ACCOUNT_ID, "now": now_iso},
+                    )
+            except Exception:
+                pass
             try:
                 res = await conn.execute(text("PRAGMA table_info(scans)"))
                 cols = [row[1] for row in res.fetchall()]

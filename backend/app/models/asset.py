@@ -20,6 +20,9 @@ class Asset(Base, TimestampMixin):
     __tablename__ = "assets"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    # Tenant root. Nullable for migration safety; backfilled to the default org at
+    # init_db. Isolating assets by organization cascades to scans/findings/reports.
+    organization_id: Mapped[Optional[uuid.UUID]] = mapped_column(GUID(), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     asset_type: Mapped[str] = mapped_column(String(32), default=AssetType.WEB_APP.value, nullable=False)
     target_locator: Mapped[str] = mapped_column(String(1024), nullable=False)

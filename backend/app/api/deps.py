@@ -28,7 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.security import decode_access_token, token_issued_at_ms
+from backend.app.models.asset import Asset
+from backend.app.models.organization import DEFAULT_ORG_ID, OrganizationMembership
 from backend.app.models.user import RevokedToken, User, UserAssetGrant, UserRole
+
+_ORG_ADMIN_ROLES = {UserRole.OWNER.value, UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value}
+_FULL_ASSET_PERMS = frozenset({"READ", "SCAN", "TRIAGE", "REPORT"})
 
 MUTATING_METHODS = ("POST", "PUT", "DELETE", "PATCH")
 
@@ -185,17 +190,36 @@ async def require_owner(current_user: User = Depends(get_current_active_user)) -
 
 @dataclass
 class AccessScope:
-    """Resolved per-request object scope. `estate_wide` only for the sole owner."""
+    """Resolved per-request object scope.
+
+    - `platform_admin=True`: the instance super-admin (self-host sole owner / hosted
+      control-plane operator). Unfiltered access; `asset_ids` is None (no WHERE clause).
+    - Otherwise access is bounded to `grants` (asset_id -> perms), which for an
+      organization OWNER/ADMIN contains every asset in `organization_id`, and for a
+      regular member contains only their UserAssetGrant assets within that org. This
+      makes every `asset_ids`/`ids_with`/`can` consumer organization-safe automatically.
+
+    `estate_wide` is kept as an alias for `platform_admin` so existing call sites
+    (reports/scans) that gate instance-wide operations stay correct and, crucially,
+    do NOT bypass per-asset checks for organization users.
+    """
     user: User
-    estate_wide: bool
+    platform_admin: bool
+    organization_id: Optional[uuid.UUID] = None
+    org_role_admin: bool = False  # OWNER/ADMIN of the current organization
+    org_active: bool = True  # current organization is ACTIVE (approved, not suspended)
     grants: dict = field(default_factory=dict)  # asset_id -> frozenset(perms)
 
     @property
+    def estate_wide(self) -> bool:
+        return self.platform_admin
+
+    @property
     def asset_ids(self) -> Optional[List[uuid.UUID]]:
-        return None if self.estate_wide else list(self.grants.keys())
+        return None if self.platform_admin else list(self.grants.keys())
 
     def can(self, asset_id: Optional[uuid.UUID], action: str = "READ") -> bool:
-        if self.estate_wide:
+        if self.platform_admin:
             return True
         if asset_id is None:
             return False
@@ -203,13 +227,13 @@ class AccessScope:
         return action.upper() in perms
 
     def ids_with(self, action: str) -> Optional[List[uuid.UUID]]:
-        if self.estate_wide:
+        if self.platform_admin:
             return None
         return [a for a, p in self.grants.items() if action.upper() in p]
 
     def require(self, asset_id: Optional[uuid.UUID], action: str = "READ") -> None:
         """Raise 404 for unreadable objects (no existence leak), 403 for missing action."""
-        if self.estate_wide:
+        if self.platform_admin:
             return
         if not self.can(asset_id, "READ"):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
@@ -220,27 +244,102 @@ class AccessScope:
             )
 
 
-async def load_scope(user: User, db: AsyncSession) -> AccessScope:
-    if is_sole_owner(user):
-        return AccessScope(user=user, estate_wide=True)
-    if not user.is_active:
-        return AccessScope(user=user, estate_wide=False)
-    res = await db.execute(
-        select(UserAssetGrant.asset_id, UserAssetGrant.permissions).where(UserAssetGrant.user_id == user.id)
-    )
+def _grants_from_asset_grants(rows) -> dict:
     grants: dict = {}
-    for asset_id, perms in res.all():
+    for asset_id, perms in rows:
         p = {x.strip().upper() for x in (perms or "").split(",") if x.strip()}
         p.add("READ")  # any grant implies read
         grants[asset_id] = frozenset(grants.get(asset_id, frozenset()) | p)
-    return AccessScope(user=user, estate_wide=False, grants=grants)
+    return grants
+
+
+async def load_scope(
+    user: User, db: AsyncSession, organization_id: Optional[uuid.UUID] = None
+) -> AccessScope:
+    """Resolve the per-request object scope, organization-aware.
+
+    The instance sole owner is the platform super-admin (unfiltered). In self-host
+    (single-tenant) mode, non-owner users keep the legacy UserAssetGrant behavior on
+    the default organization. In multi-tenant mode, access is derived from the user's
+    organization memberships and the currently selected organization.
+    """
+    if is_sole_owner(user):
+        return AccessScope(user=user, platform_admin=True, organization_id=None)
+    if not user.is_active:
+        return AccessScope(user=user, platform_admin=False, organization_id=None)
+
+    # Self-host single-tenant: organization filtering is a no-op; honor grants directly.
+    if not settings.MULTI_TENANT:
+        res = await db.execute(
+            select(UserAssetGrant.asset_id, UserAssetGrant.permissions).where(
+                UserAssetGrant.user_id == user.id
+            )
+        )
+        return AccessScope(
+            user=user, platform_admin=False, organization_id=DEFAULT_ORG_ID,
+            grants=_grants_from_asset_grants(res.all()),
+        )
+
+    # Multi-tenant: resolve the current organization from the user's memberships.
+    mres = await db.execute(
+        select(OrganizationMembership.organization_id, OrganizationMembership.role).where(
+            OrganizationMembership.user_id == user.id
+        )
+    )
+    member_orgs = {oid: (role or "").upper() for oid, role in mres.all()}
+    if not member_orgs:
+        return AccessScope(user=user, platform_admin=False, organization_id=None)
+
+    current = organization_id if organization_id in member_orgs else next(iter(member_orgs))
+    role = member_orgs[current]
+
+    # The organization must be ACTIVE (approved, not rejected/suspended) to deploy.
+    from backend.app.models.organization import Organization, OrgStatus
+    org_status = (await db.execute(
+        select(Organization.status).where(Organization.id == current)
+    )).scalar()
+    org_active = (org_status or "").upper() == OrgStatus.ACTIVE.value
+
+    if role in _ORG_ADMIN_ROLES:
+        ares = await db.execute(select(Asset.id).where(Asset.organization_id == current))
+        grants = {aid: _FULL_ASSET_PERMS for (aid,) in ares.all()}
+        return AccessScope(
+            user=user, platform_admin=False, organization_id=current,
+            org_role_admin=True, org_active=org_active, grants=grants,
+        )
+
+    # Regular member: explicit asset grants, restricted to assets within this org.
+    gres = await db.execute(
+        select(UserAssetGrant.asset_id, UserAssetGrant.permissions)
+        .join(Asset, Asset.id == UserAssetGrant.asset_id)
+        .where(UserAssetGrant.user_id == user.id, Asset.organization_id == current)
+    )
+    return AccessScope(
+        user=user, platform_admin=False, organization_id=current,
+        org_active=org_active, grants=_grants_from_asset_grants(gres.all()),
+    )
+
+
+def _requested_org_id(request: Request) -> Optional[uuid.UUID]:
+    """Current organization from the X-Org-Id header, else the JWT `org` claim."""
+    raw = request.headers.get("x-org-id")
+    if not raw:
+        payload = getattr(request.state, "token_payload", None) or {}
+        raw = payload.get("org")
+    if not raw:
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except (ValueError, TypeError):
+        return None
 
 
 async def get_scope(
+    request: Request,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> AccessScope:
-    return await load_scope(current_user, db)
+    return await load_scope(current_user, db, organization_id=_requested_org_id(request))
 
 
 async def get_authorized_asset_ids(user: User, db: AsyncSession) -> Optional[List[uuid.UUID]]:

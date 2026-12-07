@@ -12,7 +12,7 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    PROJECT_NAME: str = "NOOSFORGE Security Intelligence"
+    PROJECT_NAME: str = "NOOSPIRE Security Intelligence"
     PLATFORM_TARGET: str = "Empire Educational Ecosystem"
     VERSION: str = "2.0.0"
     API_V1_STR: str = "/api/v1"
@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     SECRET_KEY: str = os.getenv("SENTINEL_SECRET_KEY", "")
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
+
+    # Multi-tenancy (hybrid SaaS). False = self-hosted single-tenant (legacy
+    # sole-owner behavior). True = hosted multi-tenant with self-serve signup and
+    # per-organization data isolation.
+    MULTI_TENANT: bool = os.getenv("SENTINEL_MULTI_TENANT", "false").lower() in ("true", "1", "yes")
+    DEFAULT_ORG_NAME: str = os.getenv("SENTINEL_DEFAULT_ORG_NAME", "Default Organization")
 
     # Sole Owner Authority (R5)
     SOLE_OWNER_EMAIL: str = os.getenv("SENTINEL_SOLE_OWNER_EMAIL", "dangnhutnguyen0910@gmail.com")
