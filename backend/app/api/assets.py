@@ -90,6 +90,78 @@ async def approve_public_web(asset_id: uuid.UUID, payload: PublicWebApproval, re
     return policy
 
 
+class EngineSelection(BaseModel):
+    engines: List[str] = Field(default_factory=list, description="Engine ids to enable for this asset")
+
+
+@router.get("/{asset_id}/engines")
+async def get_asset_engines(
+    asset_id: uuid.UUID,
+    scope: AccessScope = Depends(get_scope),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """List the engine catalog alongside which engines are enabled for this asset."""
+    from backend.app.engines.catalog import ENGINE_CATALOG, spec_public_view
+
+    scope.require(asset_id, "READ")
+    asset = await db.get(Asset, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    enabled = set((asset.assessment_policy or {}).get("engines")
+                  or [e.id for e in ENGINE_CATALOG if e.default_enabled])
+    verified = asset.verification_status == VerificationStatus.VERIFIED.value
+    engines = []
+    for e in ENGINE_CATALOG:
+        v = spec_public_view(e)
+        v["enabled"] = e.id in enabled
+        # An active engine is only selectable once ownership is VERIFIED.
+        v["selectable"] = (not e.requires_ownership) or verified
+        engines.append(v)
+    return {"asset_id": str(asset_id), "verification_status": asset.verification_status,
+            "ownership_verified": verified, "engines": engines}
+
+
+@router.put("/{asset_id}/engines")
+async def set_asset_engines(
+    asset_id: uuid.UUID,
+    payload: EngineSelection,
+    request: Request,
+    scope: AccessScope = Depends(get_scope),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Opt an asset into a set of engines. Active (ownership-required) engines are
+    rejected unless the asset's ownership is VERIFIED."""
+    from backend.app.engines.catalog import ENGINES_BY_ID
+    from backend.app.models.base import AdminAuditLog
+
+    scope.require(asset_id, "SCAN")
+    asset = await db.get(Asset, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    requested = list(dict.fromkeys(payload.engines))  # de-dupe, keep order
+    unknown = [e for e in requested if e not in ENGINES_BY_ID]
+    if unknown:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Unknown engine(s): {', '.join(unknown)}")
+    verified = asset.verification_status == VerificationStatus.VERIFIED.value
+    needs_ownership = [e for e in requested
+                       if ENGINES_BY_ID[e].requires_ownership and not verified]
+    if needs_ownership:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(f"Active engine(s) {', '.join(needs_ownership)} require VERIFIED asset "
+                    f"ownership before they can be enabled."))
+
+    asset.assessment_policy = {**(asset.assessment_policy or {}), "engines": requested}
+    db.add(AdminAuditLog(user_id=str(scope.user.id), username=scope.user.username,
+                         action="ASSET_ENGINES_SET",
+                         details=json.dumps({"asset_id": str(asset_id), "engines": requested}),
+                         ip_address=request.client.host if request.client else "unknown"))
+    await db.commit()
+    return {"asset_id": str(asset_id), "engines": requested}
+
+
 async def annotate_verification(db: AsyncSession, assets) -> None:
     """Attach `verification_state` / `verification_proof` from the proof table (Milestone 6)."""
     assets = [a for a in assets if a is not None]
