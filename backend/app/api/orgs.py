@@ -24,7 +24,8 @@ from backend.app.api.deps import (
 )
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import get_password_hash
+from backend.app.core.security import generate_api_key, get_password_hash
+from backend.app.models.api_key import ApiKey, DEFAULT_API_KEY_SCOPES
 from backend.app.models.base import AdminAuditLog
 from backend.app.models.organization import Organization, OrganizationMembership, OrgStatus
 from backend.app.models.user import User, UserRole
@@ -182,6 +183,81 @@ async def add_member(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Member already exists.")
     return MemberResponse(user_id=str(user.id), username=user.username, email=user.email, role=role)
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    scopes: str = Field(default=DEFAULT_API_KEY_SCOPES, max_length=256)
+
+
+class ApiKeyView(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    scopes: str
+    is_active: bool
+    last_used_at: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class ApiKeyCreated(ApiKeyView):
+    api_key: str  # the full secret, shown exactly once
+
+
+@router.post("/{org_id}/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
+async def create_api_key(
+    org_id: uuid.UUID,
+    payload: ApiKeyCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Mint an organization API key. The full key is returned ONCE and never again."""
+    await _require_org_admin(db, current_user, org_id)
+    full, prefix, hashed = generate_api_key()
+    key = ApiKey(organization_id=org_id, user_id=current_user.id, name=payload.name.strip(),
+                 prefix=prefix, hashed_key=hashed, scopes=payload.scopes.strip() or DEFAULT_API_KEY_SCOPES,
+                 created_by=current_user.username)
+    db.add(key)
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="API_KEY_CREATE", details=f"org={org_id} prefix={prefix}", ip_address="local"))
+    await db.commit()
+    await db.refresh(key)
+    return ApiKeyCreated(id=str(key.id), name=key.name, prefix=key.prefix, scopes=key.scopes,
+                         is_active=key.is_active, created_at=key.created_at.isoformat() if key.created_at else None,
+                         api_key=full)
+
+
+@router.get("/{org_id}/api-keys", response_model=List[ApiKeyView])
+async def list_api_keys(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    rows = (await db.execute(
+        select(ApiKey).where(ApiKey.organization_id == org_id).order_by(ApiKey.created_at.desc())
+    )).scalars().all()
+    return [ApiKeyView(id=str(k.id), name=k.name, prefix=k.prefix, scopes=k.scopes, is_active=k.is_active,
+                       last_used_at=k.last_used_at.isoformat() if k.last_used_at else None,
+                       created_at=k.created_at.isoformat() if k.created_at else None) for k in rows]
+
+
+@router.delete("/{org_id}/api-keys/{key_id}", status_code=status.HTTP_200_OK)
+async def revoke_api_key(
+    org_id: uuid.UUID,
+    key_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    key = await db.get(ApiKey, key_id)
+    if key is None or key.organization_id != org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
+    key.is_active = False
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="API_KEY_REVOKE", details=f"org={org_id} prefix={key.prefix}", ip_address="local"))
+    await db.commit()
+    return {"message": "API key revoked", "id": str(key_id)}
 
 
 __all__ = ["router"]

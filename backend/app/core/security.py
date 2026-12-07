@@ -16,6 +16,32 @@ from backend.app.core.config import settings
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login", auto_error=False)
 
 
+API_KEY_PREFIX = "nsk_"
+
+
+def generate_api_key() -> tuple[str, str, str]:
+    """Return (full_key, prefix, hashed_key). The full key is shown to the user once;
+    only `prefix` (for lookup) and `hashed_key` (SHA-256) are persisted."""
+    import secrets
+    prefix = secrets.token_hex(4)  # 8 hex chars, non-secret lookup id
+    secret = secrets.token_urlsafe(32)
+    full = f"{API_KEY_PREFIX}{prefix}_{secret}"
+    return full, prefix, hashlib.sha256(full.encode("utf-8")).hexdigest()
+
+
+def hash_api_key(full_key: str) -> str:
+    return hashlib.sha256(full_key.encode("utf-8")).hexdigest()
+
+
+def api_key_prefix(full_key: str) -> Optional[str]:
+    """Extract the lookup prefix from an nsk_<prefix>_<secret> token."""
+    if not full_key.startswith(API_KEY_PREFIX):
+        return None
+    rest = full_key[len(API_KEY_PREFIX):]
+    parts = rest.split("_", 1)
+    return parts[0] if parts and parts[0] else None
+
+
 def get_password_hash(password: str) -> str:
     """Hash a password using PBKDF2-HMAC-SHA256 with 100,000 iterations and a random salt."""
     salt = os.urandom(16)

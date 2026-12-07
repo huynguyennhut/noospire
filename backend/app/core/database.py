@@ -48,6 +48,7 @@ async def init_db() -> None:
     # Ensure all models are registered with Base metadata before creating tables
     import backend.app.models.user
     import backend.app.models.organization
+    import backend.app.models.api_key
     import backend.app.models.proof
     import backend.app.models.scope
     import backend.app.models.asset

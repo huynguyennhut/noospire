@@ -22,12 +22,19 @@ from datetime import timezone
 from typing import FrozenSet, List, Optional
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import decode_access_token, token_issued_at_ms
+from backend.app.core.security import (
+    API_KEY_PREFIX,
+    api_key_prefix,
+    decode_access_token,
+    hash_api_key,
+    token_issued_at_ms,
+)
+from backend.app.models.api_key import ApiKey
 from backend.app.models.asset import Asset
 from backend.app.models.organization import DEFAULT_ORG_ID, OrganizationMembership
 from backend.app.models.user import RevokedToken, User, UserAssetGrant, UserRole
@@ -70,6 +77,39 @@ def enforce_csrf(request: Request) -> None:
         )
 
 
+async def _authenticate_api_key(token: str, request: Request, db: AsyncSession) -> User:
+    """Resolve an `nsk_` organization API key to its principal user, pinned to the
+    key's organization. Verifies the hash in constant time and checks active/expiry."""
+    from datetime import datetime, timezone
+    prefix = api_key_prefix(token)
+    if not prefix:
+        raise _unauthorized("Invalid API key")
+    res = await db.execute(select(ApiKey).where(ApiKey.prefix == prefix, ApiKey.is_active == True))  # noqa: E712
+    key = res.scalars().first()
+    if key is None or not hmac.compare_digest(key.hashed_key, hash_api_key(token)):
+        raise _unauthorized("Invalid API key")
+    now = datetime.now(timezone.utc)
+    if key.expires_at is not None:
+        exp = key.expires_at if key.expires_at.tzinfo else key.expires_at.replace(tzinfo=timezone.utc)
+        if exp <= now:
+            raise _unauthorized("API key expired")
+    user = await db.get(User, key.user_id)
+    if user is None or not user.is_active:
+        raise _unauthorized("API key principal is inactive")
+    # Pin scope resolution to the key's organization; record usage best-effort.
+    request.state.token_payload = {"org": str(key.organization_id), "api_key": True,
+                                   "api_key_scopes": key.scopes}
+    request.state.auth_via_cookie = False
+    try:
+        await db.execute(
+            update(ApiKey).where(ApiKey.id == key.id).values(last_used_at=now)
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+    return user
+
+
 async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -78,6 +118,11 @@ async def get_current_user(
     token, via_cookie = extract_token(request)
     if not token:
         return None
+
+    # Programmatic organization API key: authenticates as the key's principal user,
+    # pinned to the key's organization. Header-only, so no CSRF applies.
+    if token.startswith(API_KEY_PREFIX):
+        return await _authenticate_api_key(token, request, db)
 
     if via_cookie and request.method.upper() in MUTATING_METHODS:
         enforce_csrf(request)
