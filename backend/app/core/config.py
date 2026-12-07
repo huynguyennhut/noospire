@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     MULTI_TENANT: bool = os.getenv("SENTINEL_MULTI_TENANT", "false").lower() in ("true", "1", "yes")
     DEFAULT_ORG_NAME: str = os.getenv("SENTINEL_DEFAULT_ORG_NAME", "Default Organization")
 
+    # Notifications (Phase 4). One platform-wide Telegram bot fans out to per-org chat_ids.
+    TELEGRAM_BOT_TOKEN: Optional[str] = os.getenv("SENTINEL_TELEGRAM_BOT_TOKEN", None)
+    TELEGRAM_API_BASE: str = os.getenv("SENTINEL_TELEGRAM_API_BASE", "https://api.telegram.org")
+    SMTP_HOST: Optional[str] = os.getenv("SENTINEL_SMTP_HOST", None)
+    SMTP_PORT: int = int(os.getenv("SENTINEL_SMTP_PORT", "587"))
+    SMTP_USERNAME: Optional[str] = os.getenv("SENTINEL_SMTP_USERNAME", None)
+    SMTP_PASSWORD: Optional[str] = os.getenv("SENTINEL_SMTP_PASSWORD", None)
+    SMTP_FROM: str = os.getenv("SENTINEL_SMTP_FROM", "noospire@localhost")
+    SMTP_STARTTLS: bool = os.getenv("SENTINEL_SMTP_STARTTLS", "true").lower() in ("true", "1", "yes")
+
     # Sole Owner Authority (R5)
     SOLE_OWNER_EMAIL: str = os.getenv("SENTINEL_SOLE_OWNER_EMAIL", "dangnhutnguyen0910@gmail.com")
     SOLE_OWNER_ACCOUNT_ID: str = os.getenv(

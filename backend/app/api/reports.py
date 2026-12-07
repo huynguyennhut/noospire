@@ -1,4 +1,4 @@
-"""Reports API endpoints for Noosforge Sentinel.
+"""Reports API endpoints for Noospire Sentinel.
 
 Handles report generation, listing, viewing, downloading (PDF, HTML, JSON),
 and deletion.
@@ -121,7 +121,26 @@ async def generate_report(
         batch_id=req.batch_id,
         formats=req.formats,
     )
-    return report.to_dict()
+    rd = report.to_dict()
+    # Best-effort: notify the organization that a report is ready (Phase 4).
+    try:
+        from backend.app.models.asset import Asset
+        from backend.app.models.scan import Scan as _Scan
+        from backend.app.core.notifications import dispatch_event
+        org_id = None
+        if req.asset_id is not None:
+            org_id = (await db.execute(select(Asset.organization_id).where(Asset.id == req.asset_id))).scalar()
+        elif req.scan_id:
+            org_id = (await db.execute(
+                select(Asset.organization_id).join(_Scan, _Scan.asset_id == Asset.id)
+                .where(_Scan.id == req.scan_id))).scalar()
+        if org_id is not None:
+            await dispatch_event(db, org_id, "report.ready",
+                                 f"Report ready: {rd.get('title', 'Assessment')}",
+                                 "A new assessment report is available for your organization.")
+    except Exception:
+        pass
+    return rd
 
 
 @router.get("/{report_id}", response_model=ReportResponse)
