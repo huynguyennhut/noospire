@@ -1,0 +1,263 @@
+"""Organization (tenant) management: list my orgs, create orgs, manage members.
+
+Access is organization-scoped: a user sees only the organizations they belong to,
+and only OWNER/ADMIN of an organization may create members within it. The instance
+sole owner (platform super-admin) may list and administer any organization.
+"""
+
+import uuid
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.api.auth import _slugify
+from backend.app.api.deps import (
+    _ORG_ADMIN_ROLES,
+    AccessScope,
+    get_current_active_user,
+    get_scope,
+    is_sole_owner,
+)
+from backend.app.core.config import settings
+from backend.app.core.database import get_db
+from backend.app.core.security import generate_api_key, get_password_hash
+from backend.app.models.api_key import ApiKey, DEFAULT_API_KEY_SCOPES
+from backend.app.models.base import AdminAuditLog
+from backend.app.models.organization import Organization, OrganizationMembership, OrgStatus
+from backend.app.models.user import User, UserRole
+
+router = APIRouter(prefix="/orgs", tags=["Organizations"])
+
+ASSIGNABLE_MEMBER_ROLES = {
+    UserRole.ADMIN.value,
+    UserRole.OPERATOR.value,
+    UserRole.SECURITY_LEAD.value,
+    UserRole.DEVELOPER.value,
+    UserRole.VIEWER.value,
+}
+
+
+class OrgResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    plan: str
+    is_active: bool
+    status: str = OrgStatus.ACTIVE.value
+    role: Optional[str] = None  # the caller's role in this org
+
+
+class OrgCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=255)
+
+
+class MemberResponse(BaseModel):
+    user_id: str
+    username: str
+    email: Optional[str] = None
+    role: str
+
+
+class MemberCreateRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64)
+    email: str = Field(..., max_length=256)
+    password: str = Field(..., min_length=12, max_length=128)
+    role: str = Field(default=UserRole.DEVELOPER.value)
+
+
+async def _membership(db: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID) -> Optional[OrganizationMembership]:
+    res = await db.execute(
+        select(OrganizationMembership).where(
+            OrganizationMembership.organization_id == org_id,
+            OrganizationMembership.user_id == user_id,
+        )
+    )
+    return res.scalars().first()
+
+
+async def _require_org_admin(db: AsyncSession, user: User, org_id: uuid.UUID) -> None:
+    """Allow the platform super-admin, or an OWNER/ADMIN member of this organization."""
+    if is_sole_owner(user):
+        return
+    m = await _membership(db, org_id, user.id)
+    if m is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if (m.role or "").upper() not in _ORG_ADMIN_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Organization administrator role required")
+
+
+@router.get("", response_model=List[OrgResponse])
+async def list_my_orgs(
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Organizations the caller belongs to (all organizations for the platform owner)."""
+    if is_sole_owner(current_user):
+        rows = (await db.execute(select(Organization))).scalars().all()
+        return [OrgResponse(id=str(o.id), name=o.name, slug=o.slug, plan=o.plan,
+                            is_active=o.is_active, status=o.status, role="PLATFORM_ADMIN") for o in rows]
+    res = await db.execute(
+        select(Organization, OrganizationMembership.role)
+        .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
+        .where(OrganizationMembership.user_id == current_user.id)
+    )
+    return [OrgResponse(id=str(o.id), name=o.name, slug=o.slug, plan=o.plan,
+                        is_active=o.is_active, status=o.status, role=(role or "").upper())
+            for o, role in res.all()]
+
+
+@router.post("", response_model=OrgResponse, status_code=status.HTTP_201_CREATED)
+async def create_org(
+    payload: OrgCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Create a new organization (multi-tenant only) with the caller as OWNER."""
+    if not settings.MULTI_TENANT:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    org = Organization(name=payload.name.strip(), slug=_slugify(payload.name),
+                       status=OrgStatus.PENDING_APPROVAL.value)
+    db.add(org)
+    await db.flush()
+    db.add(OrganizationMembership(organization_id=org.id, user_id=current_user.id,
+                                  role=UserRole.OWNER.value))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Organization already exists.")
+    return OrgResponse(id=str(org.id), name=org.name, slug=org.slug, plan=org.plan,
+                       is_active=org.is_active, status=org.status, role=UserRole.OWNER.value)
+
+
+@router.get("/{org_id}/members", response_model=List[MemberResponse])
+async def list_members(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    res = await db.execute(
+        select(User, OrganizationMembership.role)
+        .join(OrganizationMembership, OrganizationMembership.user_id == User.id)
+        .where(OrganizationMembership.organization_id == org_id)
+    )
+    return [MemberResponse(user_id=str(u.id), username=u.username, email=u.email, role=(role or "").upper())
+            for u, role in res.all()]
+
+
+@router.post("/{org_id}/members", response_model=MemberResponse, status_code=status.HTTP_201_CREATED)
+async def add_member(
+    org_id: uuid.UUID,
+    payload: MemberCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Create a user and attach them to this organization with the given role."""
+    await _require_org_admin(db, current_user, org_id)
+    role = payload.role.strip().upper()
+    if role not in ASSIGNABLE_MEMBER_ROLES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Role must be one of: {', '.join(sorted(ASSIGNABLE_MEMBER_ROLES))}")
+    username = payload.username.strip()
+    email = payload.email.strip().lower()
+    dup = await db.execute(select(User.id).where(or_(User.username == username, User.email == email)))
+    if dup.first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username or email already exists.")
+    user = User(username=username, email=email, hashed_password=get_password_hash(payload.password),
+                role=role, is_active=True, is_superuser=False)
+    db.add(user)
+    await db.flush()
+    db.add(OrganizationMembership(organization_id=org_id, user_id=user.id, role=role))
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="ORG_MEMBER_ADD", details=f"org={org_id} new_user={user.id} role={role}",
+                         ip_address="local"))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Member already exists.")
+    return MemberResponse(user_id=str(user.id), username=user.username, email=user.email, role=role)
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    scopes: str = Field(default=DEFAULT_API_KEY_SCOPES, max_length=256)
+
+
+class ApiKeyView(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    scopes: str
+    is_active: bool
+    last_used_at: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class ApiKeyCreated(ApiKeyView):
+    api_key: str  # the full secret, shown exactly once
+
+
+@router.post("/{org_id}/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
+async def create_api_key(
+    org_id: uuid.UUID,
+    payload: ApiKeyCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Mint an organization API key. The full key is returned ONCE and never again."""
+    await _require_org_admin(db, current_user, org_id)
+    full, prefix, hashed = generate_api_key()
+    key = ApiKey(organization_id=org_id, user_id=current_user.id, name=payload.name.strip(),
+                 prefix=prefix, hashed_key=hashed, scopes=payload.scopes.strip() or DEFAULT_API_KEY_SCOPES,
+                 created_by=current_user.username)
+    db.add(key)
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="API_KEY_CREATE", details=f"org={org_id} prefix={prefix}", ip_address="local"))
+    await db.commit()
+    await db.refresh(key)
+    return ApiKeyCreated(id=str(key.id), name=key.name, prefix=key.prefix, scopes=key.scopes,
+                         is_active=key.is_active, created_at=key.created_at.isoformat() if key.created_at else None,
+                         api_key=full)
+
+
+@router.get("/{org_id}/api-keys", response_model=List[ApiKeyView])
+async def list_api_keys(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    rows = (await db.execute(
+        select(ApiKey).where(ApiKey.organization_id == org_id).order_by(ApiKey.created_at.desc())
+    )).scalars().all()
+    return [ApiKeyView(id=str(k.id), name=k.name, prefix=k.prefix, scopes=k.scopes, is_active=k.is_active,
+                       last_used_at=k.last_used_at.isoformat() if k.last_used_at else None,
+                       created_at=k.created_at.isoformat() if k.created_at else None) for k in rows]
+
+
+@router.delete("/{org_id}/api-keys/{key_id}", status_code=status.HTTP_200_OK)
+async def revoke_api_key(
+    org_id: uuid.UUID,
+    key_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    key = await db.get(ApiKey, key_id)
+    if key is None or key.organization_id != org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
+    key.is_active = False
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="API_KEY_REVOKE", details=f"org={org_id} prefix={key.prefix}", ip_address="local"))
+    await db.commit()
+    return {"message": "API key revoked", "id": str(key_id)}
+
+
+__all__ = ["router"]

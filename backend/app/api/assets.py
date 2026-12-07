@@ -15,7 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.deps import get_authorized_asset_ids, load_scope, require_admin, require_operator, require_owner, require_viewer
+from backend.app.api.deps import AccessScope, get_authorized_asset_ids, get_scope, load_scope, require_admin, require_operator, require_owner, require_viewer
+from backend.app.models.organization import DEFAULT_ORG_ID
 from backend.app.core.database import get_db
 from backend.app.core.target_verifier import get_target_verifier
 from backend.app.models.asset import Asset
@@ -224,11 +225,27 @@ async def list_assets(
 @router.post("", response_model=AssetResponse, status_code=status.HTTP_201_CREATED)
 async def create_asset(
     asset_in: AssetCreate,
-    current_user: User = Depends(require_owner),
+    scope: AccessScope = Depends(get_scope),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    # Check duplicate locator
-    existing = await db.execute(select(Asset).where(Asset.target_locator == asset_in.target_locator.strip()))
+    # The platform super-admin or an organization OWNER/ADMIN may register assets.
+    if not (scope.platform_admin or scope.org_role_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Organization administrator role required to register assets")
+    # The organization must be approved (ACTIVE) before it can deploy infrastructure.
+    if not (scope.platform_admin or scope.org_active):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Organization is pending approval or suspended; deployment is disabled.")
+    current_user = scope.user
+    org_id = scope.organization_id or DEFAULT_ORG_ID
+    # Duplicate locator check is scoped to the organization (tenants may register the
+    # same public URL independently).
+    existing = await db.execute(
+        select(Asset).where(
+            Asset.target_locator == asset_in.target_locator.strip(),
+            Asset.organization_id == org_id,
+        )
+    )
     if existing.scalars().first():
         raise HTTPException(status_code=400, detail="Target locator already registered in inventory")
 
@@ -236,6 +253,7 @@ async def create_asset(
     asset_id = uuid.uuid4()
     asset = Asset(
         id=asset_id,
+        organization_id=org_id,
         name=asset_in.name,
         asset_type=asset_in.asset_type.value,
         target_locator=asset_in.target_locator.strip(),
@@ -378,6 +396,7 @@ async def bulk_import_assets(
 
         new_asset = Asset(
             id=asset_id,
+            organization_id=DEFAULT_ORG_ID,
             name=name,
             asset_type=item.asset_type.value if item.asset_type else AssetType.WEB_APP.value,
             target_locator=locator,

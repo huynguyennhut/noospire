@@ -83,7 +83,7 @@ class AccountedInventoryRow:
     child_executions: List[ChildEngineExecution] = field(default_factory=list)
     environment: str = "PRODUCTION"
     policy_revision: str = "2026.11-R2"
-    tenant: str = "empire_edu"
+    tenant: str = "default"
     identity: str = "synthetic_scanner"
 
     def to_dict(self) -> Dict[str, Any]:
@@ -185,7 +185,7 @@ class UltraScanPlanner:
             is_alias = bool(item.get("is_alias", False) or item.get("alias_of"))
             alias_target = str(item.get("alias_of") or "") if is_alias else None
             env = str(item.get("environment") or "PRODUCTION")
-            tenant = str(item.get("tenant") or "empire_edu")
+            tenant = str(item.get("tenant") or "default")
             identity = str(item.get("identity") or "synthetic_scanner")
 
             # 1. Out-of-scope exclusion
