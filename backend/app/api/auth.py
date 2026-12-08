@@ -243,7 +243,11 @@ async def bootstrap_initial_admin(
 
 
 def _slugify(name: str) -> str:
-    base = "".join(c if c.isalnum() else "-" for c in name.strip().lower()).strip("-")
+    # ASCII-fold so Vietnamese names become URL-safe ("Cà Phê Đất" -> "ca-phe-dat").
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", name.strip().lower().replace("đ", "d"))
+    folded = "".join(c for c in folded if not unicodedata.combining(c))
+    base = "".join(c if (c.isascii() and c.isalnum()) else "-" for c in folded).strip("-")
     base = "-".join(filter(None, base.split("-")))[:96] or "org"
     return f"{base}-{secrets.token_hex(3)}"
 

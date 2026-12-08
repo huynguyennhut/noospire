@@ -1,0 +1,681 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T18:13:37.461506+00:00",
+  "title": "Design System: Noospire Console",
+  "extensions": {
+    "colorMeta": {
+      "obsidian-ground": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "tonalRamp": [
+          "#242428",
+          "#3f3f48",
+          "#585869",
+          "#71718a",
+          "#9292a4",
+          "#b3b3bd",
+          "#d3d3d8",
+          "#f2f2f3"
+        ]
+      },
+      "obsidian-rail": {
+        "role": "neutral",
+        "displayName": "Obsidian Rail",
+        "tonalRamp": [
+          "#252528",
+          "#404047",
+          "#5a5a67",
+          "#747487",
+          "#9494a2",
+          "#b4b4bc",
+          "#d3d3d7",
+          "#f2f2f3"
+        ]
+      },
+      "obsidian-panel": {
+        "role": "neutral",
+        "displayName": "Obsidian Panel",
+        "tonalRamp": [
+          "#242428",
+          "#3f3f48",
+          "#595969",
+          "#72728a",
+          "#9292a3",
+          "#b3b3bd",
+          "#d3d3d8",
+          "#f2f2f3"
+        ]
+      },
+      "obsidian-raise": {
+        "role": "neutral",
+        "displayName": "Obsidian Raise",
+        "tonalRamp": [
+          "#252528",
+          "#404046",
+          "#5b5b66",
+          "#767685",
+          "#9595a0",
+          "#b5b5bb",
+          "#d4d4d7",
+          "#f2f2f3"
+        ]
+      },
+      "obsidian-sunk": {
+        "role": "neutral",
+        "displayName": "Obsidian Sunk",
+        "tonalRamp": [
+          "#252528",
+          "#404047",
+          "#5b5b66",
+          "#757586",
+          "#9595a1",
+          "#b4b4bb",
+          "#d3d3d7",
+          "#f2f2f3"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline"
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "tonalRamp": [
+          "#252527",
+          "#414146",
+          "#5c5c65",
+          "#777785",
+          "#9696a0",
+          "#b5b5bb",
+          "#d4d4d7",
+          "#f2f2f3"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "tonalRamp": [
+          "#252527",
+          "#414145",
+          "#5d5d64",
+          "#797983",
+          "#97979e",
+          "#b6b6ba",
+          "#d4d4d6",
+          "#f2f2f2"
+        ]
+      },
+      "primary-white": {
+        "role": "primary",
+        "displayName": "Primary White",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "primary-white-hover": {
+        "role": "primary",
+        "displayName": "Primary White Hover",
+        "tonalRamp": [
+          "#252528",
+          "#414146",
+          "#5c5c65",
+          "#767685",
+          "#9696a0",
+          "#b5b5bb",
+          "#d4d4d7",
+          "#f2f2f3"
+        ]
+      },
+      "paper-ground": {
+        "role": "neutral",
+        "displayName": "Paper Ground",
+        "tonalRamp": [
+          "#2c2920",
+          "#504937",
+          "#766a4b",
+          "#9e8c5d",
+          "#b1a584",
+          "#c5beaa",
+          "#dcd8cf",
+          "#f4f3f1"
+        ]
+      },
+      "paper-rail": {
+        "role": "neutral",
+        "displayName": "Paper Rail",
+        "tonalRamp": [
+          "#2b2821",
+          "#4e4838",
+          "#73684e",
+          "#9a8961",
+          "#afa387",
+          "#c4bdac",
+          "#dbd7cf",
+          "#f4f3f1"
+        ]
+      },
+      "paper-panel": {
+        "role": "neutral",
+        "displayName": "Paper Panel",
+        "tonalRamp": [
+          "#3c3110",
+          "#745c13",
+          "#b38a0e",
+          "#fabc01",
+          "#f2c644",
+          "#ecd284",
+          "#eee2bc",
+          "#f8f5ec"
+        ]
+      },
+      "paper-raise": {
+        "role": "neutral",
+        "displayName": "Paper Raise",
+        "tonalRamp": [
+          "#2d291f",
+          "#524934",
+          "#7a6b47",
+          "#a58d57",
+          "#b6a680",
+          "#c8bea8",
+          "#ddd8cd",
+          "#f4f3f0"
+        ]
+      },
+      "paper-sunk": {
+        "role": "neutral",
+        "displayName": "Paper Sunk",
+        "tonalRamp": [
+          "#2b2821",
+          "#4f4738",
+          "#74674e",
+          "#9a8761",
+          "#afa287",
+          "#c4bcac",
+          "#dbd7cf",
+          "#f4f3f1"
+        ]
+      },
+      "paper-hairline": {
+        "role": "neutral",
+        "displayName": "Paper Hairline"
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "tonalRamp": [
+          "#282624",
+          "#48423f",
+          "#695f58",
+          "#8a7b71",
+          "#a39992",
+          "#bdb7b3",
+          "#d8d5d3",
+          "#f3f2f2"
+        ]
+      },
+      "paper-ink-2": {
+        "role": "neutral",
+        "displayName": "Paper Ink 2",
+        "tonalRamp": [
+          "#282625",
+          "#474340",
+          "#66605b",
+          "#867d76",
+          "#a09a95",
+          "#bbb8b5",
+          "#d7d5d3",
+          "#f3f2f2"
+        ]
+      },
+      "paper-ink-3": {
+        "role": "neutral",
+        "displayName": "Paper Ink 3",
+        "tonalRamp": [
+          "#282625",
+          "#464341",
+          "#65615c",
+          "#857e76",
+          "#a09b96",
+          "#bbb8b5",
+          "#d7d5d4",
+          "#f3f2f2"
+        ]
+      },
+      "paper-primary-hover": {
+        "role": "primary",
+        "displayName": "Paper Primary Hover",
+        "tonalRamp": [
+          "#282625",
+          "#474240",
+          "#675f5a",
+          "#877b74",
+          "#a19994",
+          "#bcb7b4",
+          "#d7d5d3",
+          "#f3f2f2"
+        ]
+      },
+      "sev-critical": {
+        "role": "severity",
+        "displayName": "Sev Critical",
+        "tonalRamp": [
+          "#3b1117",
+          "#711623",
+          "#ae1329",
+          "#f3082a",
+          "#ed4860",
+          "#e98795",
+          "#edbdc4",
+          "#f8edee"
+        ]
+      },
+      "sev-high": {
+        "role": "severity",
+        "displayName": "Sev High",
+        "tonalRamp": [
+          "#3c2411",
+          "#723f15",
+          "#b05911",
+          "#f57206",
+          "#ef9247",
+          "#eab386",
+          "#edd3bd",
+          "#f8f2ed"
+        ]
+      },
+      "sev-medium": {
+        "role": "severity",
+        "displayName": "Sev Medium",
+        "tonalRamp": [
+          "#3c3011",
+          "#725815",
+          "#b08411",
+          "#f6b306",
+          "#efc047",
+          "#eace86",
+          "#ede0bd",
+          "#f8f5ed"
+        ]
+      },
+      "sev-low": {
+        "role": "severity",
+        "displayName": "Sev Low",
+        "tonalRamp": [
+          "#18352a",
+          "#24634c",
+          "#2b966f",
+          "#2dce93",
+          "#63d3aa",
+          "#96dac1",
+          "#c5e5d9",
+          "#eef6f3"
+        ]
+      },
+      "sev-info": {
+        "role": "severity",
+        "displayName": "Sev Info",
+        "tonalRamp": [
+          "#122e3b",
+          "#165570",
+          "#147ead",
+          "#0aaaf2",
+          "#49baec",
+          "#87cbe9",
+          "#bedeec",
+          "#edf4f8"
+        ]
+      },
+      "sev-critical-fill": {
+        "role": "severity",
+        "displayName": "Sev Critical Fill"
+      },
+      "sev-high-fill": {
+        "role": "severity",
+        "displayName": "Sev High Fill"
+      },
+      "sev-medium-fill": {
+        "role": "severity",
+        "displayName": "Sev Medium Fill"
+      },
+      "sev-low-fill": {
+        "role": "severity",
+        "displayName": "Sev Low Fill"
+      },
+      "sev-info-fill": {
+        "role": "severity",
+        "displayName": "Sev Info Fill"
+      },
+      "paper-sev-critical": {
+        "role": "severity",
+        "displayName": "Paper Sev Critical",
+        "tonalRamp": [
+          "#39141d",
+          "#6b1b2f",
+          "#a51c3e",
+          "#e51749",
+          "#e35376",
+          "#e38da2",
+          "#eac0cb",
+          "#f7edf0"
+        ]
+      },
+      "paper-sev-high": {
+        "role": "severity",
+        "displayName": "Paper Sev High",
+        "tonalRamp": [
+          "#3a1e13",
+          "#6e3219",
+          "#a94218",
+          "#ec5010",
+          "#e87b4e",
+          "#e6a58a",
+          "#ebccbf",
+          "#f7f0ed"
+        ]
+      },
+      "paper-sev-medium": {
+        "role": "severity",
+        "displayName": "Paper Sev Medium",
+        "tonalRamp": [
+          "#3b2a12",
+          "#704b17",
+          "#ac6e15",
+          "#f0920b",
+          "#eba94b",
+          "#e8c188",
+          "#ecd9be",
+          "#f8f3ed"
+        ]
+      },
+      "paper-sev-low": {
+        "role": "severity",
+        "displayName": "Paper Sev Low",
+        "tonalRamp": [
+          "#113b2f",
+          "#167157",
+          "#13ae82",
+          "#09f2b0",
+          "#49ecbe",
+          "#87e9cd",
+          "#beeddf",
+          "#edf8f5"
+        ]
+      },
+      "paper-sev-info": {
+        "role": "severity",
+        "displayName": "Paper Sev Info",
+        "tonalRamp": [
+          "#112c3c",
+          "#155172",
+          "#1178b0",
+          "#06a1f6",
+          "#47b3ef",
+          "#86c7ea",
+          "#bddced",
+          "#edf4f8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Auth side claim only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page h1 and auth heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Frame headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text and prose."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, nav, table cells."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Sub-lines, help, field labels, section titles."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Column heads, pills, chips, counts; sentence case."
+      },
+      "value-mono": {
+        "displayName": "Value Mono",
+        "purpose": "URLs, paths, keys, evidence only."
+      }
+    },
+    "themes": {
+      "dark": "default (:root)",
+      "light": ":root[data-theme=light] swaps obsidian-* to paper-*, ink to paper-ink, sev-* to paper-sev-*; primary inverts to paper-ink with #fafaf9 text"
+    },
+    "shadows": [
+      {
+        "name": "pop",
+        "value": "0 18px 48px -12px rgba(0,0,0,0.7), 0 2px 6px rgba(0,0,0,0.4)",
+        "purpose": "Drawer, toast, sticky action bar, off-canvas rail (light: 0 18px 48px -14px rgba(41,37,36,0.28), 0 2px 6px rgba(41,37,36,0.1))."
+      },
+      {
+        "name": "top-highlight",
+        "value": "inset 0 1px 0 rgba(255,255,255,0.045)",
+        "purpose": "Every frame, strip and org card (light: rgba(255,255,255,0.9))."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 2px solid var(--focus); outline-offset: 2px",
+        "purpose": "All :focus-visible; inputs use ink border + 0 0 0 3px ink-at-14% ring."
+      },
+      {
+        "name": "glass",
+        "value": "backdrop-filter: blur(18px) saturate(140%); background: rgba(9,9,11,0.72)",
+        "purpose": "Sticky top bar and onboarding action bar only (light: rgba(245,243,238,0.78))."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "House ease for all state transitions."
+      },
+      {
+        "name": "t",
+        "value": "160ms",
+        "purpose": "Default state-change duration."
+      },
+      {
+        "name": "drawer",
+        "value": "220ms",
+        "purpose": "Drawer slide (24px) and off-canvas rail."
+      },
+      {
+        "name": "scrim-toast",
+        "value": "200ms",
+        "purpose": "Scrim fade and toast entry."
+      },
+      {
+        "name": "press",
+        "value": "80ms",
+        "purpose": "Button 1px press-down."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce -> all animation/transition 0.01ms",
+        "purpose": "Global kill switch."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-grid",
+        "value": "1080px"
+      },
+      {
+        "name": "rail-offcanvas",
+        "value": "900px"
+      },
+      {
+        "name": "ledger-cards",
+        "value": "600px"
+      }
+    ],
+    "assets": [
+      {
+        "path": "/brand/logo-white-emblem.png",
+        "provenance": "pre-existing brand asset (not produced by this build); inverted via CSS filter in light theme"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one white (dark) / ink (light) action: page add action and a ledger row's urgent next action.",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14\"/><path d=\"M5 12h14\"/></svg>Thêm website</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:6px;border:1px solid transparent;font:600 13.5px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(0.16,1,0.3,1)}.ds-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}.ds-btn-primary{background:#fafafa;color:#09090b}.ds-btn-primary:hover{background:#e4e4e7}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid #fafafa;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default action on panel with a strong hairline.",
+      "html": "<button class=\"ds-btn2\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5Z\"/></svg>Quét ngay</button>",
+      "css": ".ds-btn2{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#0e0e11;color:#fafafa;font:500 13.5px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(0.16,1,0.3,1)}.ds-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.ds-btn2:hover{background:#17171a}.ds-btn2:focus-visible{outline:2px solid #fafafa;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Armed Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Second state of the two-step inline destructive confirm (arms for 4s).",
+      "html": "<button class=\"ds-dng\">Bấm lần nữa để xoá</button>",
+      "css": ".ds-dng{height:30px;padding:0 10px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#0e0e11;color:#fb7185;font:500 12.5px/1 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;transition:background 160ms}.ds-dng:hover{background:rgba(244,63,94,.17);border-color:transparent}.ds-dng:focus-visible{outline:2px solid #fafafa;outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Sunk field; focus = ink border plus soft ink ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"https://example.com\">",
+      "css": ".ds-input{height:38px;width:280px;padding:0 12px;border-radius:6px;background:#070708;border:1px solid rgba(255,255,255,.15);color:#fafafa;font:400 14px 'Be Vietnam Pro',system-ui,sans-serif;transition:border-color 160ms,box-shadow 160ms}.ds-input::placeholder{color:#8d8d96}.ds-input:focus{outline:none;border-color:#fafafa;box-shadow:0 0 0 3px rgba(250,250,250,.14)}"
+    },
+    {
+      "name": "Severity Cells",
+      "kind": "custom",
+      "refersTo": "sev-cell-critical",
+      "description": "Five tabular count cells; only non-zero cells take a severity fill.",
+      "html": "<span class=\"ds-sev\"><span class=\"c\">1</span><span class=\"h\">1</span><span class=\"m\">2</span><span class=\"l\">1</span><span class=\"z\">0</span></span>",
+      "css": ".ds-sev{display:inline-grid;grid-template-columns:repeat(5,30px);gap:3px;font:600 12px 'Be Vietnam Pro',system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-sev span{height:22px;display:grid;place-items:center;border-radius:3px}.ds-sev .c{background:rgba(244,63,94,.17);color:#fb7185}.ds-sev .h{background:rgba(249,115,22,.17);color:#fb923c}.ds-sev .m{background:rgba(245,158,11,.16);color:#fbbf24}.ds-sev .l{background:rgba(16,185,129,.15);color:#34d399}.ds-sev .z{color:#8d8d96;font-weight:400;box-shadow:inset 0 0 0 1px rgba(255,255,255,.075)}"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "pill-ok",
+      "description": "Round status capsule with dot; tones borrow severity hues.",
+      "html": "<span class=\"ds-pill ok\"><span class=\"d\"></span>Hoàn tất</span> <span class=\"ds-pill\"><span class=\"d\"></span>Chưa xác minh</span>",
+      "css": ".ds-pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;font:600 11.5px 'Be Vietnam Pro',system-ui,sans-serif;color:#b4b4bc;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}.ds-pill .d{width:6px;height:6px;border-radius:50%;background:currentColor}.ds-pill.ok{color:#34d399;background:rgba(16,185,129,.15);box-shadow:none}"
+    },
+    {
+      "name": "Ledger Row",
+      "kind": "card",
+      "refersTo": "frame",
+      "description": "Ruled frame holding the site ledger: name over mono URL, cells, single next action.",
+      "html": "<div class=\"ds-frame\"><div class=\"ds-head\">Website của bạn</div><div class=\"ds-row\"><div><b>Demo Shop</b><code>https://demo-shop.local</code></div><button class=\"ds-act\">Xử lý 2 vấn đề</button></div></div>",
+      "css": ".ds-frame{background:#0e0e11;border:1px solid rgba(255,255,255,.075);border-radius:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.045);color:#fafafa;font:400 13.5px 'Be Vietnam Pro',system-ui,sans-serif;width:420px}.ds-head{padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.075);font-weight:600;font-size:14.5px}.ds-row{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;transition:background 160ms}.ds-row:hover{background:#17171a}.ds-row b{display:block;font-weight:600}.ds-row code{font:12px ui-monospace,Menlo,monospace;color:#8d8d96}.ds-act{height:30px;padding:0 10px;border-radius:6px;border:0;background:#fafafa;color:#09090b;font:600 12.5px 'Be Vietnam Pro',system-ui,sans-serif}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "232px rail items; current item on raise with inset hairline.",
+      "html": "<nav class=\"ds-nav\"><a aria-current=\"page\">Tổng quan</a><a>Website</a><a>Phát hiện<span>3</span></a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:208px;background:#0c0c0e;padding:8px;font:500 13.5px 'Be Vietnam Pro',system-ui,sans-serif}.ds-nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:6px;color:#b4b4bc;cursor:pointer;transition:background 160ms,color 160ms}.ds-nav a:hover{background:#17171a;color:#fafafa}.ds-nav a[aria-current]{background:#17171a;color:#fafafa;box-shadow:inset 0 0 0 1px rgba(255,255,255,.075)}.ds-nav span{margin-left:auto;font-size:11.5px;color:#fb7185;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night Ledger",
+    "overview": "The console is a ruled operational ledger, not a showcase. A non-technical owner opens it daily to learn one thing per site: does it need me, and what do I do next. Every surface is a hairline-ruled frame on a near-black obsidian ground (or warm paper in light), dense in the way a well-kept accounts book is dense: rows, columns, tabular numerals, one action per row. Colour is withheld so that when it appears it means severity and nothing else.\n\nThe world is inherited and binding (PRODUCT.md, \"Obsidian Dark / Warm Light Liquid Glass\"), but the build narrows \"glass\" to where content actually scrolls beneath a surface: the sticky top bar, the onboarding action bar and the drawer's scrim layer. Everything else is flat panel plus a 1px top inset highlight. The brand commitment names Inter/system sans; the shipped console uses self-hosted Be Vietnam Pro so Vietnamese diacritics stack correctly. The build wins; treat Be Vietnam Pro as the system face.\n\nRejected by the build: KPI hero tiles, donut charts, grids of floating glass cards, load choreography, decorative colour.",
+    "keyCharacteristics": [
+      "Ruled hairline frames (1px, 6px radius) with a top inset highlight; no floating cards.",
+      "Monochrome ink in three steps; colour only by severity law.",
+      "One white (dark) / ink (light) primary button style; it marks the most urgent action.",
+      "Mono type only for values a person might copy: URLs, paths, IDs, tokens, evidence.",
+      "160ms state transitions; nothing animates on load except loading indicators.",
+      "Vietnamese first, plain language; technical detail is disclosed, never leading."
+    ],
+    "rules": [
+      {
+        "name": "The Severity Law Rule",
+        "body": "Chromatic colour appears only as a severity ink or fill. Status pills and notices borrow these same five hues (ok = low green, wait = medium amber, bad = critical rose, running = info sky); no sixth hue exists.",
+        "section": "colors"
+      },
+      {
+        "name": "The Zero Is Grey Rule",
+        "body": "A count of zero is never coloured. Zero cells drop to ink-3 on a hairline outline at weight 400, so a row with nothing open reads quiet.",
+        "section": "colors"
+      },
+      {
+        "name": "The Values-Only Mono Rule",
+        "body": "Monospace is for things a person could copy: URLs under a site name, discovered paths, API keys, evidence blocks. Never for headings, labels or numbers (numbers get tabular numerals in the sans).",
+        "section": "typography"
+      },
+      {
+        "name": "The Glass Where It Scrolls Rule",
+        "body": "Backdrop blur (18px, saturate 140%) is used only on the sticky top bar and the sticky onboarding action bar, because content passes beneath them. Frames, cards and the drawer body are opaque.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put every new surface in a ruled frame (panel, 1px hairline, 6px radius, top inset highlight) on the ground.",
+      "**Do** give every site or item row exactly one next action, and make it primary only when it addresses critical/high findings.",
+      "**Do** show severity with the five-cell group or a severity chip, filled only when the count is non-zero.",
+      "**Do** reuse the five severity hues for status tones (ok, wait, bad, running); add none.",
+      "**Do** set values a person could copy (URLs, paths, keys, evidence) in mono; keep numbers in tabular sans.",
+      "**Do** write Vietnamese first in plain owner language with EN parity, and place jargon behind \"Chi tiết kỹ thuật\".",
+      "**Do** use the two-step inline arm-and-confirm for destructive actions.",
+      "**Do** keep transitions at 160ms on the house ease (`cubic-bezier(0.16, 1, 0.3, 1)`), drawer 220ms, and let `prefers-reduced-motion` reduce all of it.",
+      "**Do** keep the 2px ink focus outline at 2px offset, the skip link, labelled fields, and polite live regions for async results.",
+      "**Do** show missing scans, identities or data as named coverage gaps in an empty state or notice."
+    ],
+    "donts": [
+      "**Don't** use colour for brand, decoration, links, charts or section accents; links are underlined ink.",
+      "**Don't** build KPI hero tiles, donut charts or grids of floating cards; use a strip or the ledger.",
+      "**Don't** blur or glass a surface unless content scrolls beneath it.",
+      "**Don't** colour a zero count or set any text lighter than ink-3.",
+      "**Don't** set headings, labels or counts in monospace.",
+      "**Don't** open a modal to confirm a destructive action.",
+      "**Don't** add uppercase tracked labels above headings; section labels stay sentence case.",
+      "**Don't** animate on page load; only loading indicators (spinner, skeleton shimmer, discovery progress bar, running-pill pulse) move."
+    ]
+  }
+}

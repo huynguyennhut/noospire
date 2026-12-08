@@ -48,7 +48,7 @@ class Asset(Base, TimestampMixin):
         String(32), default=VerificationType.HTTP_WELL_KNOWN.value, nullable=False
     )
     verification_token: Mapped[str] = mapped_column(
-        String(128), default=lambda: f"sentinel-{uuid.uuid4().hex[:16]}", nullable=False
+        String(128), default=lambda: f"noospire-{uuid.uuid4().hex[:16]}", nullable=False
     )
     verified_at: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
@@ -86,5 +86,5 @@ class Asset(Base, TimestampMixin):
         if "verification_type" not in kwargs:
             kwargs["verification_type"] = "NONE"
         if "verification_token" not in kwargs:
-            kwargs["verification_token"] = f"sentinel-{uuid.uuid4().hex[:16]}"
+            kwargs["verification_token"] = f"noospire-{uuid.uuid4().hex[:16]}"
         super().__init__(**kwargs)

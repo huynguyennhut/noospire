@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <title>Noospire</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="preload" href="fonts/be-vietnam-pro-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/be-vietnam-pro-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="console.css">
+  <script>
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('noos.theme'); } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      document.documentElement.dataset.theme = theme;
+      try { if (localStorage.getItem('noos.lang') === 'en') document.documentElement.lang = 'en'; } catch (e) {}
+    })();
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="auth-main" style="min-height:100vh"><span class="spinner" aria-hidden="true"></span><span class="sr-only">Đang tải…</span></div>
+  </div>
+  <noscript><p style="padding:24px">Noospire cần JavaScript để hoạt động. / Noospire needs JavaScript.</p></noscript>
+</body>
+</html>

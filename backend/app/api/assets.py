@@ -321,7 +321,7 @@ async def create_asset(
     if existing.scalars().first():
         raise HTTPException(status_code=400, detail="Target locator already registered in inventory")
 
-    token = f"sentinel-{uuid.uuid4().hex[:16]}"
+    token = f"noospire-{uuid.uuid4().hex[:16]}"
     asset_id = uuid.uuid4()
     asset = Asset(
         id=asset_id,
@@ -463,7 +463,7 @@ async def bulk_import_assets(
 
         mod = item.empire_module.value if item.empire_module else classify_module(locator)
         name = item.name or f"Empire - {urlparse(locator).netloc or locator}"
-        token = f"sentinel-{uuid.uuid4().hex[:16]}"
+        token = f"noospire-{uuid.uuid4().hex[:16]}"
         asset_id = uuid.uuid4()
 
         new_asset = Asset(
@@ -937,7 +937,7 @@ async def update_asset(
         asset.verification_status = VerificationStatus.PENDING.value
         asset.verification_type = VerificationType.HTTP_WELL_KNOWN.value
         asset.verified_at = None
-        asset.verification_token = f"sentinel-{uuid.uuid4().hex[:16]}"
+        asset.verification_token = f"noospire-{uuid.uuid4().hex[:16]}"
 
         # 4. Generate fresh pending proof and scope for new locator
         new_proof = AssetOwnershipProof(
@@ -974,14 +974,35 @@ async def update_asset(
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_asset(
     asset_id: uuid.UUID,
-    current_user: User = Depends(require_admin),
+    request: Request,
+    scope: AccessScope = Depends(get_scope),
     db: AsyncSession = Depends(get_db),
 ) -> None:
+    from backend.app.core.org_assessment import ACTIVE_SCAN_STATES
+    from backend.app.models.base import AdminAuditLog
+
     result = await db.execute(select(Asset).where(Asset.id == asset_id))
     asset = result.scalars().first()
     if not asset:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target asset not found")
+    if not scope.platform_admin:
+        # Organization administrators may remove their own organization's sites;
+        # other members and other tenants cannot (404 hides existence).
+        scope.require(asset_id, "READ")
+        if not scope.org_role_admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Organization administrator role required")
+    busy = (await db.execute(select(func.count()).select_from(Scan).where(
+        Scan.asset_id == asset_id, Scan.status.in_(ACTIVE_SCAN_STATES)))).scalar() or 0
+    if busy:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="A scan is still running for this site. Wait for it to finish.")
 
+    db.add(AdminAuditLog(user_id=str(scope.user.id), username=scope.user.username,
+                         action="ASSET_DELETE",
+                         details=json.dumps({"asset_id": str(asset_id), "target": asset.target_locator,
+                                             "organization_id": str(asset.organization_id) if asset.organization_id else None}),
+                         ip_address=request.client.host if request.client else "unknown"))
     await db.delete(asset)
     await db.commit()
 
@@ -990,13 +1011,28 @@ async def delete_asset(
 async def verify_asset(
     asset_id: uuid.UUID,
     verify_req: AssetVerifyRequest = AssetVerifyRequest(),
-    current_user: User = Depends(require_admin),
+    scope: AccessScope = Depends(get_scope),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
+    current_user = scope.user
     result = await db.execute(select(Asset).where(Asset.id == asset_id))
     asset = result.scalars().first()
     if not asset:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target asset not found")
+    if not scope.platform_admin:
+        # Self-serve ownership proof for organization administrators: only a real
+        # challenge (DNS TXT / HTTP well-known) counts, never an attestation, and never
+        # against private targets. ADMIN_OVERRIDE stays with the platform operator.
+        scope.require(asset_id, "SCAN")
+        if not scope.org_role_admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Organization administrator role required")
+        if not scope.org_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization pending approval.")
+        if verify_req.verification_type not in (VerificationType.DNS_TXT, VerificationType.HTTP_WELL_KNOWN):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Prove ownership with a DNS TXT record or an HTTP well-known file.")
+        verify_req = verify_req.model_copy(update={"allow_private": False})
 
     verifier = get_target_verifier()
     probe_res = await verifier.verify_target(

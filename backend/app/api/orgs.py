@@ -422,4 +422,87 @@ async def delete_ai_key(
     return AiKeyStatus(configured=False, effective_source=source, model=settings.AI_MODEL)
 
 
+# ---------------------------------------------------------------------------
+# Daily assessment (scan every site daily + send a daily report)
+# ---------------------------------------------------------------------------
+
+class DailyAssessmentUpdate(BaseModel):
+    enabled: bool
+    hour_utc: int = Field(default=1, ge=0, le=23, description="UTC hour to start (01 = 08:00 ICT)")
+
+
+class DailyAssessmentView(BaseModel):
+    enabled: bool
+    hour_utc: int
+    last_run_on: Optional[str] = None
+    last_report_on: Optional[str] = None
+    last_run_scans: int = 0
+
+
+def _daily_view(org: Organization) -> DailyAssessmentView:
+    from backend.app.core.org_assessment import get_schedule
+    cfg = get_schedule(org)
+    return DailyAssessmentView(enabled=bool(cfg["enabled"]), hour_utc=int(cfg["hour_utc"]),
+                               last_run_on=cfg.get("last_run_on"), last_report_on=cfg.get("last_report_on"),
+                               last_run_scans=len(cfg.get("last_run_scan_ids") or []))
+
+
+@router.get("/{org_id}/daily-assessment", response_model=DailyAssessmentView)
+async def get_daily_assessment(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    if not is_sole_owner(current_user) and await _membership(db, org_id, current_user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    return _daily_view(org)
+
+
+@router.put("/{org_id}/daily-assessment", response_model=DailyAssessmentView)
+async def set_daily_assessment(
+    org_id: uuid.UUID,
+    payload: DailyAssessmentUpdate,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    from backend.app.core.org_assessment import SETTING_KEY, get_schedule
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if payload.enabled and (org.status or "").upper() != OrgStatus.ACTIVE.value:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization pending approval.")
+    cfg = get_schedule(org)
+    cfg.update(enabled=payload.enabled, hour_utc=payload.hour_utc)
+    org.settings = {**(org.settings or {}), SETTING_KEY: cfg}
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="DAILY_ASSESSMENT_SET",
+                         details=f"org={org_id} enabled={payload.enabled} hour_utc={payload.hour_utc}",
+                         ip_address="local"))
+    await db.commit()
+    await db.refresh(org)
+    return _daily_view(org)
+
+
+@router.post("/{org_id}/assessments/run")
+async def run_org_assessment_now(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Scan every site of the organization now, each with its enabled engines."""
+    from backend.app.core.org_assessment import run_org_assessment
+    await _require_org_admin(db, current_user, org_id)
+    result = await run_org_assessment(db, org_id, trigger="manual")
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="ORG_ASSESSMENT_RUN",
+                         details=f"org={org_id} started={len(result['started'])} skipped={len(result['skipped'])}",
+                         ip_address="local"))
+    await db.commit()
+    return result
+
+
 __all__ = ["router"]

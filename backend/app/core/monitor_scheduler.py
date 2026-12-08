@@ -138,6 +138,11 @@ class MonitorScheduler:
             report["stale_alerts"] = await notify_stale_sources(now)
         except Exception:
             log.exception("stale source check failed")
+        try:
+            from backend.app.core.org_assessment import tick_daily
+            report["daily"] = await tick_daily(now)
+        except Exception:
+            log.exception("daily org assessment tick failed")
         async with AsyncSessionLocal() as db:
             ids = (await db.execute(select(MonitorSchedule.id).where(MonitorSchedule.is_active == True))  # noqa
                    ).scalars().all()
