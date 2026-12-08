@@ -1,0 +1,15 @@
+# Build context is the repository root; send only what the runner needs.
+*
+!runner/noospire_runner/**
+!runner/requirements.txt
+!runner/egress/**
+!backend/__init__.py
+!backend/app/__init__.py
+!backend/app/core/config.py
+!backend/app/core/ssrf.py
+!backend/app/core/process_safety.py
+!backend/app/engines/__init__.py
+!backend/app/engines/tls_health.py
+!backend/app/integrations/__init__.py
+!backend/app/integrations/dash_push.py
+**/__pycache__

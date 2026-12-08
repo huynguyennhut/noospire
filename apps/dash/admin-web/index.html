@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Quản trị nền tảng · Noospire</title>
+    <link rel="icon" href="/brand/logo-white-emblem.png" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <script>
+      try {
+        var t = localStorage.getItem('na.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+        var l = localStorage.getItem('na.lang');
+        if (l === 'en' || l === 'vi') document.documentElement.lang = l;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

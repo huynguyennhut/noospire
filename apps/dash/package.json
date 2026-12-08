@@ -1,0 +1,41 @@
+{
+  "name": "noospire-dash",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env demo",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --env demo",
+    "db:seed:demo": "node scripts/seed-demo.mjs > .wrangler/seed-demo.sql && wrangler d1 execute DB --local --env demo --file .wrangler/seed-demo.sql",
+    "test": "vitest run",
+    "deploy:staging": "npm run build && wrangler deploy --env staging",
+    "deploy:production": "npm run build && wrangler deploy --env production",
+    "dev:admin": "wrangler dev -c wrangler.admin.jsonc --env demo --port 8797",
+    "build:admin": "vite build --config admin-web/vite.config.ts",
+    "deploy:admin:staging": "npm run build:admin && wrangler deploy -c wrangler.admin.jsonc --env staging",
+    "deploy:admin:production": "npm run build:admin && wrangler deploy -c wrangler.admin.jsonc --env production"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "hono": "^4.13.23",
+    "pdf-lib": "^1.17.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261205.1",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.1"
+  }
+}
