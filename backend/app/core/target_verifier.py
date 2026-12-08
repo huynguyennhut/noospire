@@ -418,7 +418,7 @@ class TargetVerifier:
     ) -> Tuple[Dict[str, Any], Optional[httpx.Response]]:
         """Step 4: Probes HTTP connectivity, measures round-trip latency, and inspects response headers."""
         headers = {
-            "User-Agent": "NOOSFORGE-Security-Verifier/1.0 (+https://empire.edu.vn/security)",
+            "User-Agent": "NOOSPIRE-Security-Verifier/1.0 (+https://empire.edu.vn/security)",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         }
         t0 = time.perf_counter()
@@ -474,7 +474,7 @@ class TargetVerifier:
     ) -> Tuple[Dict[str, Any], str, List[Dict[str, Any]], Optional[httpx.Response]]:
         """Step 5: Traces full redirect chain, checks protocol downgrade, and determines final landing URL."""
         headers = {
-            "User-Agent": "NOOSFORGE-Security-Verifier/1.0 (+https://empire.edu.vn/security)",
+            "User-Agent": "NOOSPIRE-Security-Verifier/1.0 (+https://empire.edu.vn/security)",
         }
         try:
             async with httpx.AsyncClient(
@@ -716,38 +716,49 @@ class TargetVerifier:
         except Exception as e:
             return False, f"Invalid target locator: {e}", {"error": str(e)}
 
+        # Current name first; the legacy "sentinel" name stays accepted for existing proofs.
+        names = ("noospire-challenge", "sentinel-challenge")
         if method_upper == "HTTP_WELL_KNOWN":
             port_str = f":{port}" if (scheme == "http" and port != 80) or (scheme == "https" and port != 443) else ""
-            challenge_url = f"{scheme}://{hostname}{port_str}/.well-known/sentinel-challenge.txt"
-            try:
-                async with httpx.AsyncClient(verify=True, timeout=self.timeout) as client:
-                    resp = await client.get(challenge_url)
+            last: tuple = (False, "HTTP challenge not checked.", {})
+            for name in names:
+                challenge_url = f"{scheme}://{hostname}{port_str}/.well-known/{name}.txt"
+                try:
+                    async with httpx.AsyncClient(verify=True, timeout=self.timeout) as client:
+                        resp = await client.get(challenge_url)
                     if resp.status_code == 200 and challenge_token in resp.text:
                         return True, "HTTP well-known challenge token successfully verified.", {
                             "status_code": resp.status_code,
                             "challenge_url": challenge_url,
                         }
-                    return False, f"HTTP challenge token mismatch or not accessible at {challenge_url} (HTTP {resp.status_code}).", {
+                    last = (False, f"HTTP challenge token mismatch or not accessible at {challenge_url} (HTTP {resp.status_code}).", {
                         "status_code": resp.status_code,
                         "challenge_url": challenge_url,
-                    }
-            except Exception as e:
-                return False, f"HTTP challenge probe failed: {e}", {"error": str(e)}
+                    })
+                except Exception as e:
+                    last = (False, f"HTTP challenge probe failed: {e}", {"error": str(e)})
+                if name == names[0] and last[2].get("status_code") not in (None, 404):
+                    break  # the current file exists but does not match: report that, don't fall back
+            return last
 
         elif method_upper == "DNS_TXT":
-            record_name = f"_sentinel-challenge.{hostname}"
-            try:
-                import dns.resolver
-                answers = dns.resolver.resolve(record_name, "TXT")
-                for rdata in answers:
-                    for txt_string in rdata.strings:
-                        if challenge_token.encode("utf-8") in txt_string or challenge_token in txt_string.decode("utf-8", errors="ignore"):
-                            return True, "DNS TXT ownership challenge record verified.", {
-                                "record": record_name,
-                            }
-                return False, f"Challenge token not found in TXT records for {record_name}.", {"record": record_name}
-            except Exception as e:
-                return False, f"DNS TXT lookup failed for {record_name}: {e}", {"error": str(e)}
+            import dns.resolver
+            last = (False, "DNS challenge not checked.", {})
+            for name in names:
+                record_name = f"_{name}.{hostname}"
+                try:
+                    answers = dns.resolver.resolve(record_name, "TXT")
+                    for rdata in answers:
+                        for txt_string in rdata.strings:
+                            if challenge_token.encode("utf-8") in txt_string or challenge_token in txt_string.decode("utf-8", errors="ignore"):
+                                return True, "DNS TXT ownership challenge record verified.", {
+                                    "record": record_name,
+                                }
+                    last = (False, f"Challenge token not found in TXT records for {record_name}.", {"record": record_name})
+                except Exception as e:
+                    if name == names[0] or not last[2].get("record"):
+                        last = (False, f"DNS TXT lookup failed for {record_name}: {e}", {"error": str(e)})
+            return last
 
         return False, f"Unsupported challenge verification method: {method}", {}
 

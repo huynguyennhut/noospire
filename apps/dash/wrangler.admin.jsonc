@@ -1,0 +1,40 @@
+// Noospire Admin — platform control plane. Same D1 + R2 as the tenant app (noospire-dash),
+// separate Worker, separate cookie/session table, separate SPA (admin-web/dist).
+// SAFETY: the logged-in account (subdomain "noosguard") already runs a worker named "admin"
+// (NoosGuard). This worker must never be named "admin" there.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "noospire-admin",
+  "main": "worker/admin/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "admin-web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true },
+
+  "env": {
+    "demo": {
+      "name": "noospire-admin-demo",
+      // ADMIN_MFA_OPTIONAL relaxes admin MFA/step-up for local demo only (worker/admin/lib.ts mfaOptional); never set in staging/production.
+      "vars": { "APP_ENV": "demo", "ALLOW_DEMO_SEED": "true", "COOKIE_SECURE": "false", "ADMIN_MFA_OPTIONAL": "true" },
+      "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-demo", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+      "r2_buckets": [{ "binding": "REPORTS", "bucket_name": "noospire-dash-demo-reports" }]
+    },
+    "staging": {
+      "name": "noospire-admin-staging",
+      "workers_dev": true,
+      "vars": { "APP_ENV": "staging", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://noospire-dash-staging.noosguard.workers.dev", "ADMIN_URL": "https://noospire-admin-staging.noosguard.workers.dev", "MAIL_PROVIDER": "outbox" },
+      "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-staging", "database_id": "7b73ebd7-5b47-4eb1-beb5-818190c18e49", "migrations_dir": "migrations" }]
+    },
+    "production": {
+      "name": "noospire-admin",
+      "workers_dev": true,
+      "vars": { "APP_ENV": "production", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://noospire-dash.noosguard.workers.dev", "ADMIN_URL": "https://noospire-admin.noosguard.workers.dev", "MAIL_PROVIDER": "outbox" },
+      "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-prod", "database_id": "cccf0b55-8d35-45db-bfac-834e2faac188", "migrations_dir": "migrations" }]
+    }
+  }
+}

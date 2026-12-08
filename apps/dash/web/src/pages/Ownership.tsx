@@ -1,0 +1,412 @@
+// Ownership, scope and API endpoint UI (assets agent, round 3): asset-detail panels, the shared
+// verification challenge card (also used by the onboarding wizard) and the scope review page.
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { api, ApiError, qs, useQuery } from '../lib/api';
+import { useOrg } from '../lib/session';
+import { useI18n, type TKey } from '../i18n';
+import type { Action, Page } from '../lib/types';
+import {
+  Button, ConfirmButton, CopyButton, Drawer, Empty, F, FormError, Frame, Loadable, Notice, PageHead, Pager, Pill,
+  useDocTitle, useToast, type Tone,
+} from '../components/ui';
+import { useOrgHref } from '../components/Shell';
+import './ownership.css';
+
+export const ALL_ASSET_TYPES = ['WEB', 'API', 'DOMAIN', 'SUBDOMAIN', 'IP_ADDRESS', 'CERTIFICATE', 'MOBILE_APP', 'REPOSITORY', 'CONTAINER', 'SERVER'] as const;
+export const HOSTFUL = new Set(['DOMAIN', 'SUBDOMAIN', 'WEB', 'API']);
+export type Method = 'DNS_TXT' | 'HTTP_FILE' | 'HTML_META';
+export const METHODS: Method[] = ['DNS_TXT', 'HTTP_FILE', 'HTML_META'];
+
+/** Platform actions not yet in the shared web Action union (round 3). */
+export function useCan() {
+  const org = useOrg();
+  return (a: string) => org.can(a as Action);
+}
+
+export interface Verification {
+  id: string; asset_id: string; hostname: string; method: Method; token: string; status: string; attempts: number;
+  last_checked_at: string | null; last_error: string | null; verified_at: string | null; recheck_due_at: string | null; created_at: string;
+  asset: { id: string; type: string; name: string; project_id: string };
+  record?: { name: string; type: 'TXT'; value: string }; url?: string; meta?: string;
+  instructions: { vi: string; en: string }; covers: 'DOMAIN_AND_SUBDOMAINS' | 'EXACT_HOST';
+}
+export interface CheckResponse { ok: boolean; reason: string | null; detail: string | null; verification: Verification }
+
+const V_TONE: Record<string, Tone> = { VERIFIED: 'ok', INHERITED: 'ok', PENDING: 'wait', FAILED: 'bad', UNVERIFIED: 'neutral', REVOKED: 'neutral', EXPIRED: 'bad' };
+const S_TONE: Record<string, Tone> = { IN_SCOPE: 'ok', PENDING_APPROVAL: 'wait', OUT_OF_SCOPE: 'neutral' };
+
+export function VerificationPill({ status }: { status?: string | null }) {
+  const { tx } = useI18n();
+  const s = status || 'UNVERIFIED';
+  return <Pill tone={V_TONE[s] ?? 'neutral'}>{tx('own.st', s)}</Pill>;
+}
+export function ScopePill({ status }: { status?: string | null }) {
+  const { tx } = useI18n();
+  const s = status || 'IN_SCOPE';
+  return <Pill tone={S_TONE[s] ?? 'neutral'}>{tx('scope.st', s)}</Pill>;
+}
+
+export function useFailText() {
+  const { t } = useI18n();
+  return (reason: string | null, detail: string | null) => {
+    const k = `own.fail.${reason}` as TKey;
+    const txt = t(k, { detail: detail ?? '' });
+    return txt === k ? t('own.fail.unknown', { detail: detail ?? reason ?? '' }) : txt;
+  };
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  return (
+    <F label={label}>{(id) => (
+      <div className="copy-row">
+        <input id={id} className="input mono" readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+        <CopyButton value={value} />
+      </div>
+    )}</F>
+  );
+}
+
+/** Instructions + "Kiểm tra" for one verification. Calls onVerified when the check succeeds. */
+export function ChallengeCard({ v, onChange, onVerified }: { v: Verification; onChange: (v: Verification) => void; onVerified?: (v: Verification) => void }) {
+  const { t, tx, lang, fmtRelative } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const failText = useFailText();
+  const can = useCan();
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<{ reason: string | null; detail: string | null } | null>(
+    v.status === 'FAILED' && v.last_error ? { reason: v.last_error, detail: null } : null);
+  const [err, setErr] = useState<unknown>(null);
+
+  const check = async () => {
+    setBusy(true); setErr(null); setFail(null);
+    try {
+      const r = await api<CheckResponse>(`/orgs/${org.orgId}/ownership/${v.id}/check`, { method: 'POST', body: {} });
+      onChange(r.verification);
+      if (r.ok) { toast(t('own.verifiedToast')); onVerified?.(r.verification); }
+      else setFail({ reason: r.reason, detail: r.detail });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) setFail({ reason: 'rate', detail: null });
+      else setErr(e);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="stack own-card">
+      <div className="row-between">
+        <strong>{tx('own.m', v.method)}</strong>
+        <span className="row-gap"><VerificationPill status={v.status} /><span className="faint small">{t(`own.covers.${v.covers}` as TKey)}</span></span>
+      </div>
+      <p className="muted">{lang === 'vi' ? v.instructions.vi : v.instructions.en}</p>
+      {v.record ? (
+        <div className="stack-sm">
+          <CopyField label={t('own.recordName')} value={v.record.name} />
+          <div className="faint small">{t('own.recordType')}: <span className="mono">TXT</span></div>
+          <CopyField label={t('own.recordValue')} value={v.record.value} />
+        </div>
+      ) : null}
+      {v.url ? (
+        <div className="stack-sm">
+          <CopyField label={t('own.fileUrl')} value={v.url} />
+          <CopyField label={t('own.fileContent')} value={v.token} />
+        </div>
+      ) : null}
+      {v.meta ? <CopyField label={t('own.metaTag')} value={v.meta} /> : null}
+      {fail ? (
+        <Notice tone="warn" icon="alert">
+          <strong>{t('own.fail.title')}</strong>{' '}
+          {fail.reason === 'rate' ? t('own.rate') : failText(fail.reason, fail.detail)}
+        </Notice>
+      ) : null}
+      <FormError error={err} />
+      {v.last_checked_at ? <p className="faint small">{t('own.lastCheck')}: {fmtRelative(v.last_checked_at)}</p> : null}
+      {can('ownership.manage') && v.status !== 'REVOKED' ? (
+        <div className="btn-row">
+          <Button variant="primary" icon="refresh" busy={busy} onClick={check}>{busy ? t('own.checking') : v.status === 'VERIFIED' ? t('own.recheck') : t('own.check')}</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function MethodChoice({ methods, value, onChange }: { methods: Method[]; value: Method; onChange: (m: Method) => void }) {
+  const { t, tx } = useI18n();
+  return (
+    <div className="method-grid" role="radiogroup" aria-label={t('own.method')}>
+      {methods.map((m) => (
+        <label key={m} className={'method-card' + (value === m ? ' selected' : '')}>
+          <input type="radio" name="own-method" value={m} checked={value === m} onChange={() => onChange(m)} />
+          <span className="stack-sm">
+            <strong>{tx('own.m', m)} {m === 'DNS_TXT' ? <span className="tag">{t('onb.recommended')}</span> : null}</strong>
+            <span className="muted small">{t(`own.m.${m}.help` as TKey)}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// ---------- Asset detail: ownership panel ----------
+export interface OwnershipAssetInfo {
+  id: string; type: string; identifier: string; verification_status?: string; scope_status?: string; hostname?: string | null;
+  ownership_via?: { id: string; asset_id: string; hostname: string; method: string; status: string; verified_at: string | null; last_checked_at: string | null; recheck_due_at: string | null; asset_name?: string } | null;
+  archived_at?: string | null;
+}
+
+export function OwnershipPanel({ asset, onChanged }: { asset: OwnershipAssetInfo; onChanged: () => void }) {
+  const { t, tx, fmtRelative, fmtDate, errorText } = useI18n();
+  const org = useOrg();
+  const href = useOrgHref();
+  const toast = useToast();
+  const can = useCan();
+  const hostful = HOSTFUL.has(asset.type);
+  const q = useQuery<{ items: Verification[] }>(hostful ? `/orgs/${org.orgId}/ownership${qs({ asset_id: asset.id })}` : null);
+  const methods: Method[] = asset.type === 'DOMAIN' ? ['DNS_TXT'] : METHODS;
+  const [method, setMethod] = useState<Method>('DNS_TXT');
+  const [starting, setStarting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+
+  if (!hostful) {
+    return <Frame title={t('own.title')}><Notice icon="info">{t('own.notApplicable')}</Notice></Frame>;
+  }
+  const active = (q.data?.items ?? []).filter((v) => v.status !== 'REVOKED');
+  const via = asset.ownership_via;
+
+  const start = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      await api(`/orgs/${org.orgId}/ownership`, { body: { asset_id: asset.id, method } });
+      setStarting(false); q.reload(); onChanged();
+    } catch (ex) { setErr(ex); } finally { setBusy(false); }
+  };
+  const revoke = async (id: string) => {
+    try {
+      await api(`/orgs/${org.orgId}/ownership/${id}`, { method: 'DELETE' });
+      toast(t('own.revoked')); q.reload(); onChanged();
+    } catch (ex) { toast(errorText(ex), 'bad'); }
+  };
+
+  return (
+    <Frame title={t('own.title')} sub={t('own.sub')}
+      actions={can('ownership.manage') && !asset.archived_at && !starting ? <Button size="sm" icon="shield" onClick={() => setStarting(true)}>{t('own.start')}</Button> : null}>
+      <div className="stack">
+        <dl className="facts">
+          <dt>{t('own.status')}</dt><dd><VerificationPill status={asset.verification_status} /></dd>
+          {via ? (<>
+            <dt>{t('own.via')}</dt>
+            <dd>
+              {via.asset_id === asset.id ? tx('own.m', via.method) : <Link to={href(`assets/${via.asset_id}`)}>{via.hostname}</Link>}
+              {via.asset_id !== asset.id ? <span className="faint"> · {tx('own.m', via.method)}</span> : null}
+            </dd>
+            <dt>{t('own.lastCheck')}</dt><dd>{fmtRelative(via.last_checked_at ?? via.verified_at)}</dd>
+            {via.recheck_due_at ? (<><dt>{t('own.nextCheck')}</dt><dd>{fmtDate(via.recheck_due_at)}</dd></>) : null}
+          </>) : null}
+        </dl>
+        {asset.verification_status === 'INHERITED' && via ? <Notice tone="ok" icon="check">{t('own.inheritedNote', { host: via.hostname })}</Notice> : null}
+        {!via && !active.length && !starting ? <Notice icon="info">{t('own.none')}</Notice> : null}
+        {starting ? (
+          <form className="stack" onSubmit={start}>
+            <MethodChoice methods={methods} value={methods.includes(method) ? method : methods[0]} onChange={setMethod} />
+            <FormError error={err} />
+            <div className="btn-row">
+              <Button variant="ghost" onClick={() => setStarting(false)}>{t('common.cancel')}</Button>
+              <Button variant="primary" type="submit" busy={busy}>{t('onb.next')}</Button>
+            </div>
+          </form>
+        ) : null}
+        <Loadable q={q} rows={3}>
+          {() => (
+            <div className="stack">
+              {active.map((v) => (
+                <div key={v.id} className="stack-sm">
+                  <ChallengeCard v={v} onChange={() => { q.reload(); onChanged(); }} onVerified={() => onChanged()} />
+                  {can('ownership.manage') ? (
+                    <div><ConfirmButton icon="x" onConfirm={() => revoke(v.id)}>{t('own.revoke')}</ConfirmButton></div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </Loadable>
+      </div>
+    </Frame>
+  );
+}
+
+// ---------- Asset detail: API endpoints ----------
+interface Endpoint { id: string; method: string; path: string; operation_id: string | null; summary: string | null; auth_schemes: string[]; deprecated: boolean }
+
+export function EndpointsPanel({ assetId }: { assetId: string }) {
+  const { t } = useI18n();
+  const org = useOrg();
+  const [page, setPage] = useState(1);
+  const q = useQuery<Page<Endpoint>>(`/orgs/${org.orgId}/assets/${assetId}/endpoints${qs({ page, size: 50 })}`);
+  const [open, setOpen] = useState(false);
+  return (
+    <Frame title={t('ep.title')} sub={t('ep.sub')} flush
+      actions={org.can('asset.write') ? <Button size="sm" icon="upload" onClick={() => setOpen(true)}>{t('ep.import')}</Button> : null}>
+      <Loadable q={q} rows={4}>
+        {(d) => d.items.length === 0 ? <Empty icon="inbox" title={t('ep.empty')} /> : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr>
+                  <th scope="col">{t('ep.col.method')}</th><th scope="col">{t('ep.col.path')}</th>
+                  <th scope="col" className="hide-sm">{t('ep.col.summary')}</th><th scope="col">{t('ep.col.auth')}</th>
+                </tr></thead>
+                <tbody>
+                  {d.items.map((e) => (
+                    <tr key={e.id}>
+                      <td><span className="tag mono">{e.method}</span></td>
+                      <td className="mono">{e.path}{e.deprecated ? <span className="faint small"> ({t('ep.deprecated')})</span> : null}</td>
+                      <td className="hide-sm ellipsis">{e.summary ?? e.operation_id ?? '—'}</td>
+                      <td className="small">{e.auth_schemes.length ? e.auth_schemes.join(', ') : <span className="faint">{t('ep.noAuth')}</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager page={d.page} size={d.size} total={d.total} onPage={setPage} />
+          </>
+        )}
+      </Loadable>
+      <OpenApiDrawer open={open} assetId={assetId} onClose={() => setOpen(false)} onDone={q.reload} />
+    </Frame>
+  );
+}
+
+function OpenApiDrawer({ open, assetId, onClose, onDone }: { open: boolean; assetId: string; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const org = useOrg();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [res, setRes] = useState<{ created: number; updated: number; unchanged: number } | null>(null);
+  useEffect(() => { if (open) { setRes(null); setErr(null); } }, [open]);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(null); setRes(null);
+    const json = text.trimStart().startsWith('{');
+    try {
+      const r = await api<{ created: number; updated: number; unchanged: number }>(`/orgs/${org.orgId}/assets/${assetId}/openapi`,
+        { raw: text, contentType: json ? 'application/json' : 'application/yaml' });
+      setRes(r); onDone();
+    } catch (ex) { setErr(ex); } finally { setBusy(false); }
+  };
+  return (
+    <Drawer open={open} onClose={onClose} title={t('ep.import')} wide
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.close')}</Button><Button variant="primary" type="submit" form="oa-form" busy={busy} disabled={!text.trim()} icon="upload">{t('ep.submit')}</Button></>}>
+      <form id="oa-form" className="stack" onSubmit={submit}>
+        <p className="muted">{t('ep.sub')}</p>
+        <F label={t('ep.file')}>{(id) => (
+          <input id={id} type="file" accept=".json,.yaml,.yml,application/json,application/yaml" className="input-file" onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (file.size > 2 * 1024 * 1024) { setErr(new ApiError(413, 'too_large', 'too large')); return; }
+            setText(await file.text());
+          }} />
+        )}</F>
+        <F label={t('ep.paste')}>{(id) => <textarea id={id} className="textarea mono" rows={10} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />}</F>
+        <FormError error={err} />
+        {err instanceof ApiError && err.message && err.status !== 413 ? <p className="faint small">{err.message}</p> : null}
+        {res ? <Notice tone="ok" icon="check">{t('ep.result', { created: res.created, updated: res.updated, unchanged: res.unchanged })}</Notice> : null}
+      </form>
+    </Drawer>
+  );
+}
+
+// ---------- Scope review ----------
+export interface PendingAsset {
+  id: string; name: string; type: string; identifier: string; exposure: string; verification_status: string; scope_status: string;
+  parent_asset_id: string | null; parent_identifier: string | null; discovered_by: string | null; discovered_at: string | null;
+}
+
+/** Checkbox list of PENDING_APPROVAL assets with approve/reject. `parentId` narrows to one domain. */
+export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecided?: (n: number) => void }) {
+  const { t, tx, fmtRelative } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const can = useCan();
+  const [page, setPage] = useState(1);
+  const q = useQuery<Page<PendingAsset>>(`/orgs/${org.orgId}/scope/pending${qs({ parent_asset_id: parentId, project_id: org.projectId, page, size: 100 })}`);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<'' | 'IN_SCOPE' | 'OUT_OF_SCOPE'>('');
+  const [err, setErr] = useState<unknown>(null);
+  const items = q.data?.items ?? [];
+  const allOn = items.length > 0 && items.every((x) => sel.has(x.id));
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const decide = async (decision: 'IN_SCOPE' | 'OUT_OF_SCOPE') => {
+    setBusy(decision); setErr(null);
+    try {
+      const r = await api<{ updated: number }>(`/orgs/${org.orgId}/scope/decide`, { body: { asset_ids: [...sel], decision } });
+      toast(t('scope.done', { n: r.updated }));
+      setSel(new Set()); q.reload(); onDecided?.(r.updated);
+    } catch (ex) { setErr(ex); } finally { setBusy(''); }
+  };
+
+  return (
+    <div className="stack">
+      <Notice icon="info">{t('scope.explain')}</Notice>
+      <Loadable q={q} rows={5}>
+        {(d) => d.items.length === 0 ? <Empty icon="check" title={t('scope.empty')} /> : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr>
+                  <th scope="col" className="cb-col">
+                    <label className="check"><input type="checkbox" checked={allOn} disabled={!can('scope.approve')}
+                      onChange={() => setSel(allOn ? new Set() : new Set(items.map((x) => x.id)))} /><span className="sr-only">{t('scope.selectAll')}</span></label>
+                  </th>
+                  <th scope="col">{t('scope.col.name')}</th>
+                  {parentId ? null : <th scope="col" className="hide-sm">{t('scope.col.parent')}</th>}
+                  <th scope="col">{t('scope.col.exposure')}</th>
+                  <th scope="col" className="hide-sm">{t('scope.col.found')}</th>
+                </tr></thead>
+                <tbody>
+                  {d.items.map((x) => (
+                    <tr key={x.id} className="clickable" onClick={() => can('scope.approve') && toggle(x.id)}>
+                      <td className="cb-col">
+                        <label className="check" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" checked={sel.has(x.id)} disabled={!can('scope.approve')} onChange={() => toggle(x.id)} aria-label={x.identifier} />
+                        </label>
+                      </td>
+                      <td className="mono">{x.identifier}</td>
+                      {parentId ? null : <td className="hide-sm mono faint">{x.parent_identifier ?? '—'}</td>}
+                      <td>{tx('exp', x.exposure)}</td>
+                      <td className="hide-sm faint small">{fmtRelative(x.discovered_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager page={d.page} size={d.size} total={d.total} onPage={setPage} />
+          </>
+        )}
+      </Loadable>
+      <FormError error={err} />
+      {can('scope.approve') && items.length ? (
+        <div className="btn-row">
+          <Button variant="primary" icon="check" disabled={!sel.size} busy={busy === 'IN_SCOPE'} onClick={() => decide('IN_SCOPE')}>{t('scope.approve', { n: sel.size })}</Button>
+          <Button icon="x" disabled={!sel.size} busy={busy === 'OUT_OF_SCOPE'} onClick={() => decide('OUT_OF_SCOPE')}>{t('scope.reject', { n: sel.size })}</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ScopeReviewPage() {
+  useDocTitle('scope.title');
+  const { t } = useI18n();
+  const href = useOrgHref();
+  return (
+    <>
+      <p className="crumb"><Link to={href('assets')}>← {t('as.title')}</Link></p>
+      <PageHead title={t('scope.title')} lede={t('scope.lede')} />
+      <Frame><ScopeList /></Frame>
+    </>
+  );
+}

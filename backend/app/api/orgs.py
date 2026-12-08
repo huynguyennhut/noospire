@@ -24,8 +24,11 @@ from backend.app.api.deps import (
 )
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import generate_api_key, get_password_hash
+from backend.app.core.notifications import dispatch_event, _deliver
+from backend.app.core.security import encrypt_secret, generate_api_key, get_password_hash
+from backend.app.core.ai_assistant import ORG_KEY_SETTING, resolve_key
 from backend.app.models.api_key import ApiKey, DEFAULT_API_KEY_SCOPES
+from backend.app.models.notification import ChannelType, NotificationChannel
 from backend.app.models.base import AdminAuditLog
 from backend.app.models.organization import Organization, OrganizationMembership, OrgStatus
 from backend.app.models.user import User, UserRole
@@ -258,6 +261,248 @@ async def revoke_api_key(
                          action="API_KEY_REVOKE", details=f"org={org_id} prefix={key.prefix}", ip_address="local"))
     await db.commit()
     return {"message": "API key revoked", "id": str(key_id)}
+
+
+class ChannelCreateRequest(BaseModel):
+    channel_type: str = Field(..., description="TELEGRAM | EMAIL | WEBHOOK")
+    target: str = Field(..., min_length=1, max_length=512, description="chat_id | email | webhook URL")
+    name: str = Field(default="", max_length=128)
+    events: str = Field(default="*", max_length=256)
+
+
+class ChannelView(BaseModel):
+    id: str
+    channel_type: str
+    target: str
+    name: str
+    events: str
+    is_active: bool
+
+
+@router.post("/{org_id}/notifications", response_model=ChannelView, status_code=status.HTTP_201_CREATED)
+async def add_channel(
+    org_id: uuid.UUID,
+    payload: ChannelCreateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Connect a notification channel (Telegram chat_id / email / webhook) to the org."""
+    await _require_org_admin(db, current_user, org_id)
+    ctype = payload.channel_type.strip().upper()
+    if ctype not in {c.value for c in ChannelType}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"channel_type must be one of: {', '.join(c.value for c in ChannelType)}")
+    ch = NotificationChannel(organization_id=org_id, channel_type=ctype, target=payload.target.strip(),
+                             name=payload.name.strip(), events=payload.events.strip() or "*",
+                             created_by=current_user.username)
+    db.add(ch)
+    await db.commit()
+    await db.refresh(ch)
+    return ChannelView(id=str(ch.id), channel_type=ch.channel_type, target=ch.target,
+                       name=ch.name, events=ch.events, is_active=ch.is_active)
+
+
+@router.get("/{org_id}/notifications", response_model=List[ChannelView])
+async def list_channels(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    rows = (await db.execute(
+        select(NotificationChannel).where(NotificationChannel.organization_id == org_id)
+        .order_by(NotificationChannel.created_at.desc())
+    )).scalars().all()
+    return [ChannelView(id=str(c.id), channel_type=c.channel_type, target=c.target, name=c.name,
+                        events=c.events, is_active=c.is_active) for c in rows]
+
+
+@router.delete("/{org_id}/notifications/{channel_id}", status_code=status.HTTP_200_OK)
+async def delete_channel(
+    org_id: uuid.UUID,
+    channel_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    await _require_org_admin(db, current_user, org_id)
+    ch = await db.get(NotificationChannel, channel_id)
+    if ch is None or ch.organization_id != org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Channel not found")
+    await db.delete(ch)
+    await db.commit()
+    return {"message": "Channel removed", "id": str(channel_id)}
+
+
+@router.post("/{org_id}/notifications/{channel_id}/test")
+async def test_channel(
+    org_id: uuid.UUID,
+    channel_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Send a test message through a single channel and return the delivery result."""
+    await _require_org_admin(db, current_user, org_id)
+    ch = await db.get(NotificationChannel, channel_id)
+    if ch is None or ch.organization_id != org_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Channel not found")
+    result = await _deliver(ch, "Noospire test notification",
+                            "This is a test message from your Noospire organization.")
+    return {"channel_id": str(ch.id), "type": ch.channel_type, "result": result}
+
+
+class AiKeyUpdateRequest(BaseModel):
+    api_key: str = Field(..., min_length=8, max_length=512,
+                         description="Provider API key (e.g. Anthropic). Stored encrypted; shown never again.")
+
+
+class AiKeyStatus(BaseModel):
+    configured: bool          # org has its own BYO key
+    effective_source: str     # "org" | "platform" | "none" — what an assessment would actually use
+    model: str                # the model assessments will run with
+
+
+@router.put("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def set_ai_key(
+    org_id: uuid.UUID,
+    payload: AiKeyUpdateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Store the organization's bring-your-own provider key, encrypted at rest.
+
+    The key is encrypted with a key derived from SECRET_KEY and is never returned or logged.
+    """
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    enc = encrypt_secret(payload.api_key.strip())
+    # Reassign (not in-place mutate) so SQLAlchemy persists the JSON column change.
+    org.settings = {**(org.settings or {}), ORG_KEY_SETTING: enc}
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="AI_KEY_SET", details=f"org={org_id}", ip_address="local"))
+    await db.commit()
+    key, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=True, effective_source=source, model=settings.AI_MODEL)
+
+
+@router.get("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def get_ai_key_status(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Report whether a BYO key is set and which key an assessment would use. Never returns the secret."""
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    _, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=bool((org.settings or {}).get(ORG_KEY_SETTING)),
+                       effective_source=source, model=settings.AI_MODEL)
+
+
+@router.delete("/{org_id}/ai-key", response_model=AiKeyStatus)
+async def delete_ai_key(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Remove the organization's BYO key; assessments fall back to the platform key (if any)."""
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    new_settings = {k: v for k, v in (org.settings or {}).items() if k != ORG_KEY_SETTING}
+    org.settings = new_settings
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="AI_KEY_DELETE", details=f"org={org_id}", ip_address="local"))
+    await db.commit()
+    _, source = resolve_key(org.settings)
+    return AiKeyStatus(configured=False, effective_source=source, model=settings.AI_MODEL)
+
+
+# ---------------------------------------------------------------------------
+# Daily assessment (scan every site daily + send a daily report)
+# ---------------------------------------------------------------------------
+
+class DailyAssessmentUpdate(BaseModel):
+    enabled: bool
+    hour_utc: int = Field(default=1, ge=0, le=23, description="UTC hour to start (01 = 08:00 ICT)")
+
+
+class DailyAssessmentView(BaseModel):
+    enabled: bool
+    hour_utc: int
+    last_run_on: Optional[str] = None
+    last_report_on: Optional[str] = None
+    last_run_scans: int = 0
+
+
+def _daily_view(org: Organization) -> DailyAssessmentView:
+    from backend.app.core.org_assessment import get_schedule
+    cfg = get_schedule(org)
+    return DailyAssessmentView(enabled=bool(cfg["enabled"]), hour_utc=int(cfg["hour_utc"]),
+                               last_run_on=cfg.get("last_run_on"), last_report_on=cfg.get("last_report_on"),
+                               last_run_scans=len(cfg.get("last_run_scan_ids") or []))
+
+
+@router.get("/{org_id}/daily-assessment", response_model=DailyAssessmentView)
+async def get_daily_assessment(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    if not is_sole_owner(current_user) and await _membership(db, org_id, current_user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    return _daily_view(org)
+
+
+@router.put("/{org_id}/daily-assessment", response_model=DailyAssessmentView)
+async def set_daily_assessment(
+    org_id: uuid.UUID,
+    payload: DailyAssessmentUpdate,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    from backend.app.core.org_assessment import SETTING_KEY, get_schedule
+    await _require_org_admin(db, current_user, org_id)
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if payload.enabled and (org.status or "").upper() != OrgStatus.ACTIVE.value:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization pending approval.")
+    cfg = get_schedule(org)
+    cfg.update(enabled=payload.enabled, hour_utc=payload.hour_utc)
+    org.settings = {**(org.settings or {}), SETTING_KEY: cfg}
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="DAILY_ASSESSMENT_SET",
+                         details=f"org={org_id} enabled={payload.enabled} hour_utc={payload.hour_utc}",
+                         ip_address="local"))
+    await db.commit()
+    await db.refresh(org)
+    return _daily_view(org)
+
+
+@router.post("/{org_id}/assessments/run")
+async def run_org_assessment_now(
+    org_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Scan every site of the organization now, each with its enabled engines."""
+    from backend.app.core.org_assessment import run_org_assessment
+    await _require_org_admin(db, current_user, org_id)
+    result = await run_org_assessment(db, org_id, trigger="manual")
+    db.add(AdminAuditLog(user_id=str(current_user.id), username=current_user.username,
+                         action="ORG_ASSESSMENT_RUN",
+                         details=f"org={org_id} started={len(result['started'])} skipped={len(result['skipped'])}",
+                         ip_address="local"))
+    await db.commit()
+    return result
 
 
 __all__ = ["router"]

@@ -1,0 +1,9 @@
+# Local overrides for `wrangler dev --env demo` (copy to .dev.vars or .dev.vars.demo; both are git-ignored).
+# The demo env already sets these in wrangler.jsonc; this file only documents them.
+# Noospire Dash currently needs NO secrets: sessions, CSRF and source tokens are generated at runtime
+# and stored hashed in D1. Never put production values here.
+APP_ENV=demo
+# Demo seed allowed only in the local demo env (staging/production: "false").
+ALLOW_DEMO_SEED=true
+# http://localhost needs non-Secure cookies; staging/production use "true".
+COOKIE_SECURE=false

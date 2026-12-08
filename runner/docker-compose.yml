@@ -1,0 +1,66 @@
+# NoosPire scanner runner (production VPS). From the repository root:
+#   install -m 400 -o 1000 -g 1000 /dev/stdin runner/secrets/runner_token   # paste nrn_… then Ctrl-D
+#   NOOSPIRE_CONTROL_URL=https://<dash-host> docker compose -f runner/docker-compose.yml up -d --build
+# The runner joins the network namespace of `egress`, which installs the nftables egress policy
+# (see egress/apply-egress.sh and README.md). The runner itself has no capabilities.
+name: noospire-runner
+
+services:
+  egress:
+    build: ./egress
+    image: noospire-runner-egress:0.1.0
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      EGRESS_LAB_CIDRS: ""          # never set in production
+    networks: [runner_net]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/egress.ready"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  runner:
+    build:
+      context: ..
+      dockerfile: runner/Dockerfile
+      target: full                  # `core` = tls_scan + nuclei_safe only (no ZAP, ~10x smaller)
+    image: noospire-runner:0.1.0
+    network_mode: "service:egress"
+    depends_on:
+      egress:
+        condition: service_healthy
+    environment:
+      NOOSPIRE_CONTROL_URL: ${NOOSPIRE_CONTROL_URL:?set NOOSPIRE_CONTROL_URL (https://…)}
+      NOOSPIRE_RUNNER_TOKEN_FILE: /run/secrets/runner_token
+      NOOSPIRE_RUNNER_MAX_JOBS: ${NOOSPIRE_RUNNER_MAX_JOBS:-1}
+      NOOSPIRE_RUNNER_ENGINES: ${NOOSPIRE_RUNNER_ENGINES:-tls_scan,zap_baseline,nuclei_safe}
+    secrets: [runner_token]
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+      - /zap/wrk:size=256m,uid=1000,gid=1000
+      - /home/zap:size=256m,uid=1000,gid=1000
+      - /home/runner:size=64m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 6g
+    cpus: 2
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+secrets:
+  runner_token:
+    file: ./secrets/runner_token
+
+networks:
+  runner_net:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-noosrun   # stable name for the host-level DOCKER-USER rules

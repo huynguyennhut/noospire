@@ -1,0 +1,5 @@
+[
+  {"id": "lab-zap-1", "engine_id": "zap_baseline", "timeout_s": 900,
+   "input": {"target_url": "http://juice.lab.test:3000/", "allow_hosts": ["juice.lab.test"],
+             "limits": {"max_requests": 2000, "max_minutes": 5, "rps": 5}, "config": {"spider_minutes": 1}}}
+]

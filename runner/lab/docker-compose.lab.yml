@@ -1,0 +1,74 @@
+# Authorized LOCAL lab only. Everything sits on an internal Docker network (no internet route).
+# Targets are deliberately misconfigured. Run from the repository root:
+#   docker compose -f runner/lab/docker-compose.lab.yml up -d
+#   docker compose -f runner/lab/docker-compose.lab.yml --profile e2e run --rm lab-runner
+#   docker compose -f runner/lab/docker-compose.lab.yml --profile e2e down -v
+# or simply: runner/lab/e2e.sh
+name: noospire-lab
+
+services:
+  lab-certs:
+    image: ${RUNNER_IMAGE:-noospire-runner:0.1.0-core}
+    entrypoint: ["python", "/lab/gen_certs.py", "/certs"]
+    user: "0:0"
+    network_mode: none
+    volumes: [lab_certs:/certs, ./gen_certs.py:/lab/gen_certs.py:ro]
+
+  weak-nginx:
+    image: nginx:1.27-alpine
+    depends_on: {lab-certs: {condition: service_completed_successfully}}
+    volumes: [lab_certs:/certs:ro, ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro]
+    networks:
+      lab_net: {ipv4_address: 172.31.250.10, aliases: [weak.lab.test]}
+
+  juice-shop:
+    image: bkimminich/juice-shop:v17.3.0
+    networks:
+      lab_net: {ipv4_address: 172.31.250.20, aliases: [juice.lab.test]}
+
+  lab-egress:
+    build: ../egress
+    image: noospire-runner-egress:0.1.0
+    profiles: [e2e]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      EGRESS_LAB_CIDRS: 172.31.250.0/24
+    networks:
+      lab_net: {ipv4_address: 172.31.250.5}
+    healthcheck: {test: ["CMD", "test", "-f", "/tmp/egress.ready"], interval: 2s, retries: 15}
+
+  lab-runner:
+    image: ${RUNNER_IMAGE:-noospire-runner:0.1.0-core}
+    profiles: [e2e]
+    network_mode: "service:lab-egress"
+    depends_on:
+      lab-egress: {condition: service_healthy}
+      weak-nginx: {condition: service_started}
+      juice-shop: {condition: service_started}
+    entrypoint: ["sh", "/lab/run_e2e_in_container.sh"]
+    environment:
+      NOOSPIRE_CONTROL_URL: http://127.0.0.1:8899      # the FAKE control plane in this container
+      NOOSPIRE_RUNNER_TOKEN: nrn_lab0test_labonlytokennotasecret000000000000000000
+      NOOSPIRE_RUNNER_LAB: "1"
+      NOOSPIRE_RUNNER_LAB_CIDRS: 172.31.250.0/24
+      NOOSPIRE_RUNNER_MAX_JOBS: "4"
+      LAB_JOBS: /lab/${LAB_JOBS_FILE:-jobs.json}
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777", "/zap/wrk:uid=1000,gid=1000", "/home/zap:uid=1000,gid=1000", "/home/runner:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./:/lab:ro
+      - ./out:/out
+
+networks:
+  lab_net:
+    internal: true
+    ipam:
+      config: [{subnet: 172.31.250.0/24}]
+
+volumes:
+  lab_certs: {}

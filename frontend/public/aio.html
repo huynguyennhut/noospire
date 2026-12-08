@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Noospire · All-in-One Console</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#121724; --panel2:#0f1420; --line:#1f2740; --line2:#2a3454;
+    --fg:#e6ebf5; --mut:#aab6d6; --accent:#5b8cff; --accent2:#7c5bff;
+    --ok:#36d399; --warn:#fbbd23; --crit:#f87272; --high:#fb923c; --low:#60a5fa;
+    --radius:14px; --shadow:0 8px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#15203a 0,var(--bg) 55%);
+    color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent);text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:22px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+  .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:grid;place-items:center;font-weight:800;color:#fff;box-shadow:var(--shadow)}
+  .brand{font-weight:700;font-size:18px;letter-spacing:.2px}
+  .brand small{display:block;font-weight:400;color:var(--mut);font-size:11px;letter-spacing:.3px}
+  .spacer{flex:1}
+  .pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);margin-bottom:16px}
+  h2{margin:0 0 4px;font-size:16px}
+  .sub{color:var(--mut);font-size:12.5px;margin-bottom:14px}
+  label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input,select{width:100%;background:#0b1020;border:1px solid var(--line2);color:var(--fg);
+    border-radius:10px;padding:10px 12px;font-size:14px;outline:none}
+  input:focus{border-color:var(--accent)}
+  button{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:0;
+    border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer;font-size:14px}
+  button.ghost{background:transparent;border:1px solid var(--line2);color:var(--fg)}
+  button.sm{padding:6px 10px;font-size:12.5px;border-radius:8px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .tabs{display:flex;gap:6px;margin:4px 0 16px;flex-wrap:wrap}
+  .tabs button{background:transparent;border:1px solid var(--line);color:var(--mut);font-weight:600}
+  .tabs button.active{background:#172142;border-color:var(--accent);color:var(--fg)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px}
+  .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--mut)}
+  .tag.api{color:#93c5fd;border-color:#1e3a8a}.tag.auth{color:#fcd34d;border-color:#78350f}
+  .tag.admin{color:#fca5a5;border-color:#7f1d1d}.tag.page{color:#a7f3d0;border-color:#065f46}
+  .tag.static{color:var(--mut)}
+  .sev-CRITICAL{color:var(--crit);font-weight:700}.sev-HIGH{color:var(--high);font-weight:700}
+  .sev-MEDIUM{color:var(--warn)}.sev-LOW{color:var(--low)}.sev-INFO{color:var(--mut)}
+  .muted{color:var(--mut)} .err{color:var(--crit)} .ok{color:var(--ok)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:#0b1020;border:1px solid var(--line);border-radius:12px;padding:14px}
+  .kpi b{font-size:22px;display:block}
+  .hidden{display:none}
+  .chk{display:flex;gap:8px;align-items:center;margin:6px 0}
+  .chk input{width:auto}
+  .toast{position:fixed;right:18px;bottom:18px;background:#101830;border:1px solid var(--line2);
+    padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);max-width:360px;font-size:13px}
+  .flex{display:flex;gap:16px;flex-wrap:wrap}.flex>*{flex:1;min-width:280px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">N</div>
+    <div class="brand">Noospire<small>ALL-IN-ONE SECURITY CONSOLE</small></div>
+    <div class="spacer"></div>
+    <span class="pill" id="who">chưa đăng nhập</span>
+    <button class="ghost sm" id="langBtn">EN</button>
+    <button class="ghost sm hidden" id="logoutBtn">Đăng xuất</button>
+  </header>
+
+  <!-- LOGIN -->
+  <section id="loginCard" class="card" style="max-width:420px;margin:40px auto">
+    <h2 data-i="login.title">Đăng nhập</h2>
+    <div class="sub" data-i="login.sub">Dán URL website của bạn và để Noospire lo phần còn lại.</div>
+    <label data-i="login.email">Email</label>
+    <input id="email" autocomplete="username" placeholder="you@company.com" />
+    <label data-i="login.pw">Mật khẩu</label>
+    <input id="password" type="password" autocomplete="current-password" />
+    <div class="row" style="margin-top:14px">
+      <button id="loginBtn" data-i="login.btn">Đăng nhập</button>
+      <span id="loginMsg" class="err"></span>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <main id="app" class="hidden">
+    <div class="tabs">
+      <button data-tab="onboard" class="active" data-i="tab.onboard">➕ Thêm website</button>
+      <button data-tab="assets" data-i="tab.assets">🗂️ Tài sản</button>
+      <button data-tab="admin" data-i="tab.admin">🛡️ Admin</button>
+    </div>
+
+    <!-- ONBOARD -->
+    <section id="tab-onboard">
+      <div class="card">
+        <h2 data-i="ob.title">Dán URL — Noospire tự dò hạ tầng liên quan</h2>
+        <div class="sub" data-i="ob.sub">Crawler same-origin có giới hạn, chặn SSRF. Bạn xác nhận endpoint nào đưa vào quét.</div>
+        <div class="row">
+          <input id="obUrl" placeholder="https://your-site.com" style="flex:2;min-width:260px" />
+          <button id="obDiscover" data-i="ob.discover">🔍 Dò hạ tầng</button>
+        </div>
+        <div id="obStatus" class="sub" style="margin-top:10px"></div>
+      </div>
+      <div id="obResult" class="card hidden">
+        <h2 data-i="ob.found">Kết quả dò</h2>
+        <div id="obCounts" class="grid" style="margin-bottom:12px"></div>
+        <label><input type="checkbox" id="obAll" /> <span data-i="ob.selectall">Chọn tất cả</span></label>
+        <div id="obList" style="max-height:320px;overflow:auto;margin:8px 0"></div>
+        <div class="row">
+          <input id="obName" placeholder="Tên tài sản (vd: Website công ty)" style="flex:1" />
+          <button id="obConfirm" data-i="ob.confirm">✅ Xác nhận & thêm</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ASSETS -->
+    <section id="tab-assets" class="hidden">
+      <div class="card">
+        <h2 data-i="as.title">Tài sản & engine</h2>
+        <div class="sub" data-i="as.sub">Bật/tắt engine theo tài sản. Engine chủ động (SQLmap) cần xác minh sở hữu.</div>
+        <div id="assetList"></div>
+      </div>
+      <div id="assetDetail" class="card hidden"></div>
+    </section>
+
+    <!-- ADMIN -->
+    <section id="tab-admin" class="hidden">
+      <div class="card">
+        <h2 data-i="ad.title">Bảng điều khiển Admin</h2>
+        <div class="sub" data-i="ad.sub">Duyệt hồ sơ doanh nghiệp, xem tổng quan hệ thống.</div>
+        <div id="adOverview" class="grid" style="margin-bottom:12px"></div>
+        <div id="adOrgs"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const API="/api/v1";
+let TOK=localStorage.getItem("noos_tok")||"", LANG="vi";
+const I={
+  vi:{"login.title":"Đăng nhập","login.btn":"Đăng nhập","tab.onboard":"➕ Thêm website","tab.assets":"🗂️ Tài sản","tab.admin":"🛡️ Admin","ob.discover":"🔍 Dò hạ tầng","ob.confirm":"✅ Xác nhận & thêm"},
+  en:{"login.title":"Sign in","login.sub":"Paste your website URL and let Noospire handle the rest.","login.email":"Email","login.pw":"Password","login.btn":"Sign in","tab.onboard":"➕ Add site","tab.assets":"🗂️ Assets","tab.admin":"🛡️ Admin","ob.title":"Paste a URL — Noospire discovers your surface","ob.sub":"Bounded same-origin crawl, SSRF-guarded. You confirm which endpoints go into scanning.","ob.discover":"🔍 Discover","ob.found":"Discovery result","ob.selectall":"Select all","ob.confirm":"✅ Confirm & add","as.title":"Assets & engines","as.sub":"Toggle engines per asset. Active engines (SQLmap) require verified ownership.","ad.title":"Admin console","ad.sub":"Approve business profiles, view system overview.","tab.assets":"🗂️ Assets"}
+};
+function t(k){return (I[LANG]&&I[LANG][k])|| (I.vi[k]||k);}
+function applyLang(){document.querySelectorAll("[data-i]").forEach(e=>{const k=e.getAttribute("data-i");const v=t(k);if(v&&v!==k)e.textContent=v;});document.getElementById("langBtn").textContent=LANG==="vi"?"EN":"VI";}
+function toast(msg,isErr){const el=document.getElementById("toast");el.textContent=msg;el.className="toast"+(isErr?" err":"");el.style.borderColor=isErr?"var(--crit)":"var(--line2)";setTimeout(()=>el.classList.add("hidden"),3800);}
+async function api(path,opts={}){
+  opts.headers=Object.assign({"content-type":"application/json"},opts.headers||{});
+  if(TOK)opts.headers["Authorization"]="Bearer "+TOK;
+  const r=await fetch(API+path,opts);
+  let body=null;try{body=await r.json();}catch(e){}
+  if(!r.ok){const d=(body&&(body.detail||body.message))||("HTTP "+r.status);throw new Error(typeof d==="string"?d:JSON.stringify(d));}
+  return body;
+}
+
+/* ---- auth ---- */
+async function doLogin(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  const msg=document.getElementById("loginMsg");msg.textContent="";
+  try{
+    const r=await api("/auth/login",{method:"POST",body:JSON.stringify({email,password})});
+    TOK=r.access_token;localStorage.setItem("noos_tok",TOK);await boot();
+  }catch(e){msg.textContent=e.message;}
+}
+function logout(){TOK="";localStorage.removeItem("noos_tok");location.reload();}
+async function boot(){
+  try{
+    const me=await api("/auth/me");
+    document.getElementById("who").textContent=(me.email||me.username)+" · "+(me.role||"");
+    document.getElementById("loginCard").classList.add("hidden");
+    document.getElementById("app").classList.remove("hidden");
+    document.getElementById("logoutBtn").classList.remove("hidden");
+    loadAssets();loadAdmin();
+  }catch(e){ /* not logged in */ }
+}
+
+/* ---- onboarding ---- */
+let DISCOVERED=[];
+async function discover(){
+  const url=document.getElementById("obUrl").value.trim();
+  const st=document.getElementById("obStatus");st.textContent="Đang dò…";st.className="sub";
+  try{
+    const r=await api("/onboarding/discover",{method:"POST",body:JSON.stringify({url,max_pages:25})});
+    DISCOVERED=r.endpoints||[];
+    st.innerHTML=`Đã dò <b>${r.pages_visited}</b> trang · domain <b>${r.target_domain}</b> · ${r.stopped_reason}`;
+    const counts=document.getElementById("obCounts");counts.innerHTML="";
+    Object.entries(r.counts||{}).forEach(([k,v])=>{counts.innerHTML+=`<div class="kpi"><b>${v}</b><span class="muted">${k}</span></div>`;});
+    const list=document.getElementById("obList");list.innerHTML="";
+    DISCOVERED.forEach((e,i)=>{
+      list.innerHTML+=`<div class="chk"><input type="checkbox" class="obx" data-u="${encodeURIComponent(e.url)}" ${e.type!=="static"?"checked":""}/>
+        <span class="tag ${e.type}">${e.type}</span> <span class="muted">${e.status||"-"}</span> ${e.url}</div>`;
+    });
+    if(!document.getElementById("obName").value){const u=new URL(url);document.getElementById("obName").value=u.hostname;}
+    document.getElementById("obResult").classList.remove("hidden");
+  }catch(e){st.textContent="Lỗi: "+e.message;st.className="sub err";}
+}
+async function confirmOnboard(){
+  const url=document.getElementById("obUrl").value.trim();
+  const name=document.getElementById("obName").value.trim()||url;
+  const sel=[...document.querySelectorAll(".obx:checked")].map(x=>decodeURIComponent(x.getAttribute("data-u")))
+            .filter(u=>u.startsWith(url.split("/").slice(0,3).join("/")));
+  try{
+    const r=await api("/onboarding/confirm",{method:"POST",body:JSON.stringify({url,name,selected_urls:sel})});
+    toast("✅ Đã thêm '"+r.name+"' với "+r.endpoints_added+" endpoint");
+    document.getElementById("obResult").classList.add("hidden");
+    document.getElementById("obUrl").value="";document.getElementById("obName").value="";
+    switchTab("assets");loadAssets();
+  }catch(e){toast(e.message,true);}
+}
+
+/* ---- assets + engines ---- */
+async function loadAssets(){
+  const box=document.getElementById("assetList");
+  try{
+    const r=await api("/assets?page=1&page_size=100");
+    const items=r.items||r.data||r||[];
+    if(!items.length){box.innerHTML='<div class="muted">Chưa có tài sản. Thêm ở tab "Thêm website".</div>';return;}
+    let h='<table><tr><th>Tên</th><th>Target</th><th>Xác minh</th><th></th></tr>';
+    items.forEach(a=>{h+=`<tr><td>${a.name}</td><td class="muted">${a.target_locator||a.target||""}</td>
+      <td>${a.verification_status||a.verification_state||"-"}</td>
+      <td><button class="ghost sm" onclick="openAsset('${a.id}')">Engine / AI</button></td></tr>`;});
+    box.innerHTML=h+"</table>";
+  }catch(e){box.innerHTML='<div class="err">'+e.message+'</div>';}
+}
+async function openAsset(id){
+  const d=document.getElementById("assetDetail");d.classList.remove("hidden");d.innerHTML="Đang tải…";
+  try{
+    const e=await api("/assets/"+id+"/engines");
+    let h=`<h2>Engine cho tài sản</h2><div class="sub">Sở hữu đã xác minh: <b>${e.ownership_verified?"✔":"✘"}</b></div>`;
+    h+='<div id="engRows">';
+    e.engines.forEach(en=>{
+      const dis=en.selectable?"":"disabled";
+      h+=`<div class="chk"><input type="checkbox" class="engx" data-id="${en.id}" ${en.enabled?"checked":""} ${dis}/>
+        <b>${en.name}</b> <span class="tag ${en.category==='ACTIVE'?'admin':'page'}">${en.category}</span>
+        <span class="muted">· ${en.vendor} · <a href="${en.source_url}" target="_blank">nguồn</a>${en.requires_ownership?' · cần sở hữu':''}${en.availability.available?'':' · <span class="err">chưa cài</span>'}</span></div>`;
+    });
+    h+='</div><div class="row" style="margin-top:12px">'
+      +`<button class="sm" onclick="saveEngines('${id}')">💾 Lưu engine</button>`
+      +`<button class="ghost sm" onclick="runAI('${id}')">🤖 Đánh giá AI</button>`
+      +`<button class="ghost sm" onclick="viewFindings('${id}')">📋 Findings</button></div>`
+      +'<div id="assetExtra" style="margin-top:12px"></div>';
+    d.innerHTML=h;
+  }catch(e){d.innerHTML='<div class="err">'+e.message+'</div>';}
+}
+async function saveEngines(id){
+  const ids=[...document.querySelectorAll(".engx:checked")].map(x=>x.getAttribute("data-id"));
+  try{await api("/assets/"+id+"/engines",{method:"PUT",body:JSON.stringify({engines:ids})});toast("✅ Đã lưu engine");}
+  catch(e){toast(e.message,true);}
+}
+async function runAI(id){
+  const x=document.getElementById("assetExtra");x.innerHTML="🤖 Đang đánh giá…";
+  try{const r=await api("/ai/assets/"+id+"/assess",{method:"POST"});
+    x.innerHTML=`<div class="card" style="margin:0"><b>AI (${r.status})</b> · rating: <span class="sev-${r.risk_rating||'INFO'}">${r.risk_rating||"-"}</span><br>
+      <div class="muted" style="margin:6px 0">${r.summary||""}</div>
+      ${(r.result&&r.result.recommendations||[]).map(s=>"• "+s).join("<br>")}</div>`;
+  }catch(e){x.innerHTML='<div class="err">'+e.message+'</div>';}
+}
+async function viewFindings(id){
+  const x=document.getElementById("assetExtra");x.innerHTML="Đang tải…";
+  try{const r=await api("/findings?asset_id="+id+"&page=1&page_size=50");
+    const items=r.items||r.data||r||[];
+    if(!items.length){x.innerHTML='<div class="muted">Chưa có finding.</div>';return;}
+    let h='<table><tr><th>Mức</th><th>Tiêu đề</th><th>Engine</th><th>Trạng thái</th></tr>';
+    items.forEach(f=>{h+=`<tr><td class="sev-${f.severity}">${f.severity}</td><td>${f.title}</td>
+      <td class="muted">${f.scanner_engine||""}</td><td>${f.status}</td></tr>`;});
+    x.innerHTML=h+"</table>";
+  }catch(e){x.innerHTML='<div class="err">'+e.message+'</div>';}
+}
+
+/* ---- admin ---- */
+async function loadAdmin(){
+  try{
+    const ov=await api("/admin/overview");
+    const g=document.getElementById("adOverview");g.innerHTML="";
+    const stats=ov.org_status_counts||ov.counts||ov;
+    Object.entries(stats).forEach(([k,v])=>{if(typeof v==="number")g.innerHTML+=`<div class="kpi"><b>${v}</b><span class="muted">${k}</span></div>`;});
+    const orgs=await api("/admin/orgs");
+    const list=(orgs.items||orgs||[]);
+    let h='<table><tr><th>Doanh nghiệp</th><th>Trạng thái</th><th>Thành viên</th><th></th></tr>';
+    list.forEach(o=>{
+      const pending=(o.status==="PENDING_APPROVAL");
+      h+=`<tr><td>${o.name}</td><td>${o.status}</td><td class="muted">${o.member_count??o.members??"-"}</td>
+        <td>${pending?`<button class="sm" onclick="orgAction('${o.id}','approve')">Duyệt</button>
+          <button class="ghost sm" onclick="orgAction('${o.id}','reject')">Từ chối</button>`:
+          (o.status==="ACTIVE"?`<button class="ghost sm" onclick="orgAction('${o.id}','suspend')">Khoá</button>`:
+           `<button class="ghost sm" onclick="orgAction('${o.id}','reactivate')">Mở lại</button>`)}</td></tr>`;
+    });
+    document.getElementById("adOrgs").innerHTML=h+"</table>";
+  }catch(e){
+    document.getElementById("adOrgs").innerHTML='<div class="muted">Bạn không phải admin nền tảng, hoặc: '+e.message+'</div>';
+  }
+}
+async function orgAction(id,action){
+  try{await api("/admin/orgs/"+id+"/"+action,{method:"POST",body:JSON.stringify({note:"via console"})});
+    toast("✅ "+action);loadAdmin();}catch(e){toast(e.message,true);}
+}
+
+/* ---- tabs + wire ---- */
+function switchTab(name){
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
+  ["onboard","assets","admin"].forEach(n=>document.getElementById("tab-"+n).classList.toggle("hidden",n!==name));
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+document.getElementById("loginBtn").onclick=doLogin;
+document.getElementById("password").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
+document.getElementById("logoutBtn").onclick=logout;
+document.getElementById("obDiscover").onclick=discover;
+document.getElementById("obConfirm").onclick=confirmOnboard;
+document.getElementById("obAll").onclick=e=>document.querySelectorAll(".obx").forEach(x=>x.checked=e.target.checked);
+document.getElementById("langBtn").onclick=()=>{LANG=LANG==="vi"?"en":"vi";applyLang();};
+applyLang();
+if(TOK)boot();
+</script>
+</body>
+</html>

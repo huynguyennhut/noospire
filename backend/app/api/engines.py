@@ -56,6 +56,21 @@ def _utc(dt):
     return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+@router.get("/catalog")
+async def get_engine_catalog() -> Any:
+    """The full engine catalog with provenance, category, safety posture and live
+    availability. This is descriptive — see /engines/health for what is actually running."""
+    from backend.app.engines.catalog import ENGINE_CATALOG, spec_public_view
+
+    engines = [spec_public_view(e) for e in ENGINE_CATALOG]
+    return {
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "count": len(engines),
+        "categories": sorted({e["category"] for e in engines}),
+        "engines": engines,
+    }
+
+
 @router.get("/health")
 async def get_engines_health(db: AsyncSession = Depends(get_db)) -> Any:
     from backend.app.engines.runner import ENGINES

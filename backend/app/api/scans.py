@@ -127,6 +127,44 @@ async def list_scans(
     }
 
 
+async def enqueue_asset_scan(
+    db: AsyncSession,
+    asset: Asset,
+    profile: ScanProfile = ScanProfile.DAILY_SECURITY,
+    engine: str = "defensive",
+    allow_private: bool = False,
+    timeout_seconds: int = 600,
+) -> Scan:
+    """Create + dispatch one QUEUED scan for an asset, applying the same safety gates as
+    create_scan (emergency stop, SSRF egress, active-scan ownership). Raises HTTPException
+    on any block. Shared by the single-scan endpoint and the org assessment orchestrator."""
+    sc = (await db.execute(
+        select(AssetAssessmentScope).where(AssetAssessmentScope.asset_id == asset.id)
+    )).scalars().first()
+    if sc and sc.emergency_stop_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Emergency stop is active for this asset.")
+    target = (asset.target_locator or "").strip()
+    ap = bool(allow_private and settings.SSRF_ALLOW_PRIVATE_TARGETS)
+    if asset.asset_type in (AssetType.WEB_APP.value, AssetType.DOMAIN.value, AssetType.API_ENDPOINT.value):
+        try:
+            SSRFProtector.validate_target(target, allow_private=ap)
+        except SSRFValidationError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"SSRF Validation Blocked: {e}")
+    if profile == ScanProfile.DEEP_ACTIVE and asset.verification_status != VerificationStatus.VERIFIED.value:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Active scanning requires verified ownership.")
+    scan = Scan(id=uuid.uuid4(), asset_id=asset.id, engine=engine.lower(), profile=profile.value,
+                status=ScanStatus.QUEUED.value, progress_percentage=0, target_locator=target,
+                allow_private_targets=allow_private, timeout_seconds=timeout_seconds)
+    db.add(scan)
+    await db.commit()
+    await db.refresh(scan)
+    await get_dispatcher().dispatch_scan(scan.id)
+    return scan
+
+
 @router.post("", response_model=ScanResponse, status_code=status.HTTP_201_CREATED)
 async def create_scan(
     scan_in: ScanCreate,
@@ -197,6 +235,25 @@ async def create_scan(
     await dispatcher.dispatch_scan(scan.id)
 
     return scan
+
+
+@router.post("/assets/{asset_id}/run", response_model=ScanResponse, status_code=status.HTTP_201_CREATED)
+async def run_asset_scan_now(
+    asset_id: uuid.UUID,
+    current_user: User = Depends(require_operator),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Owner-friendly "scan this site now": runs the engines enabled for the site."""
+    from backend.app.core.org_assessment import run_asset_scan
+
+    asset = await db.get(Asset, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    scope = await load_scope(current_user, db)
+    scope.require(asset_id, "SCAN")
+    if not (scope.platform_admin or scope.org_active):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization pending approval.")
+    return await run_asset_scan(db, asset, trigger="manual")
 
 
 # ============================================================================

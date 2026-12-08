@@ -81,7 +81,7 @@ async def test_t1_tgt_02_create_single_asset(client: httpx.AsyncClient, created_
     assert asset["target_locator"] == payload["target_locator"]
     assert asset["empire_module"] == "STUDENT_MANAGEMENT"
     assert asset["verification_status"] in (VerificationStatus.PENDING.value, "PENDING")
-    assert asset["verification_token"].startswith("sentinel-")
+    assert asset["verification_token"].startswith("noospire-")
 
 
 @pytest.mark.asyncio
