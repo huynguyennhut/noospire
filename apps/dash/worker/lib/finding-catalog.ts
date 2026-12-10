@@ -43,6 +43,7 @@ const I: Issue[] = [
   { key: 'comments', title: 'Ghi chú trong mã nguồn phía trình duyệt', wstg: 'WSTG-INFO-05', impact: 'Có thể lộ gợi ý cho kẻ tấn công; cần xem nội dung.', fix: 'Xóa ghi chú nội bộ khi đóng gói.' },
   { key: 'url_info', title: 'Tham số trên URL có thể chứa thông tin nhạy cảm', wstg: 'WSTG-SESS-04', impact: 'Dữ liệu trên URL bị lưu trong lịch sử và nhật ký.', fix: 'Chuyển dữ liệu nhạy cảm sang thân yêu cầu POST.' },
   { key: 'cache', title: 'Chỉ thị bộ nhớ đệm nên được xem lại', wstg: 'WSTG-ATHN-06', impact: 'Trang có dữ liệu cá nhân có thể bị lưu đệm.', fix: 'Đặt Cache-Control: no-store cho trang có dữ liệu cá nhân.' },
+  { key: 'sri', title: 'Tệp tải từ bên thứ ba chưa có Subresource Integrity', owasp: 'A08:2021', wstg: 'WSTG-CONF-12', impact: 'Nếu nhà cung cấp tệp bị xâm nhập, mã lạ có thể chạy trên trang.', fix: 'Thêm thuộc tính integrity cho tệp cố định; tệp thay đổi thường xuyên (Google Fonts, GTM) không áp dụng được.' },
   { key: 'referrer', title: 'Chưa đặt Referrer-Policy', owasp: 'A05:2021', wstg: 'WSTG-CONF-07', impact: 'Đường dẫn đầy đủ có thể bị gửi sang trang khác.', fix: 'Gửi Referrer-Policy: strict-origin-when-cross-origin.' },
   { key: 'permissions', title: 'Chưa đặt Permissions-Policy', owasp: 'A05:2021', wstg: 'WSTG-CONF-07', impact: 'Không gây hại trực tiếp.', fix: 'Tắt các quyền trình duyệt không dùng.' },
   { key: 'isolation', title: 'Thiếu các tiêu đề cách ly trình duyệt (COOP, COEP, CORP…)', wstg: 'WSTG-CONF-07', impact: 'Không gây hại trực tiếp; là lớp phòng vệ bổ sung.', fix: 'Cân nhắc sau khi đã có CSP và HSTS.' },
@@ -58,7 +59,7 @@ const RULE: Record<string, string> = {
   clickjacking: 'clickjack', 'ZAP-10020': 'clickjack', 'ZAP-10202': 'csrf', csp_missing: 'csp', 'ZAP-10038': 'csp', 'ZAP-10055': 'csp_weak', csp_unsafe_inline: 'csp_weak',
   hsts_missing: 'hsts', 'ZAP-10035': 'hsts', xcto_missing: 'xcto', 'ZAP-10021': 'xcto', 'NUCLEI-ds-store-file': 'ds_store',
   spf_missing: 'spf', dmarc_missing: 'dmarc', dmarc_p_none: 'dmarc_none', banner_disclosure: 'banner', 'ZAP-10037': 'banner', 'ZAP-10036': 'banner',
-  'ZAP-10096': 'timestamp', 'ZAP-10027': 'comments', 'ZAP-10024': 'url_info', 'ZAP-10015': 'cache', 'ZAP-10031': 'xss_hint',
+  'ZAP-10096': 'timestamp', 'ZAP-10027': 'comments', 'ZAP-10024': 'url_info', 'ZAP-10015': 'cache', 'ZAP-10049': 'cache', 'NUCLEI-missing-sri': 'sri', 'ZAP-10031': 'xss_hint',
   referrer_policy_missing: 'referrer', permissions_policy_missing: 'permissions', caa_missing: 'caa', dnssec_unsigned: 'dnssec',
   'ZAP-10116': 'scanner', 'ZAP-10109': 'tech', 'ZAP-10111': 'tech',
 };
