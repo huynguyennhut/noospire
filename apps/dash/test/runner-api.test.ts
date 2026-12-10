@@ -9,6 +9,7 @@ import { api, login, raw, runCron, seedOrg, uid, type Fixture, type Session } fr
 import { memberContext } from '../worker/lib/telegram/link';
 import { gatherReportData } from '../worker/lib/report-data';
 import { decryptString } from '../worker/lib/crypto';
+import { evidenceData } from '../worker/lib/engine-ingest';
 import { adminApi, adminLogin, createPlatformAdmin, platformAuditRows } from './helpers-admin';
 import { FakeNet } from './helpers-net';
 import { E, sha, engineFinding, expectErr, manifest, okr, runnerApi, seedAsset, seedVerified, tapi, tlogin, unwrap } from './helpers-platform';
@@ -141,8 +142,8 @@ describe('Acceptance 8 — leasing and completion', () => {
     // drain until r1 holds A's zap job and r2 holds B's (queue is shared across orgs)
     const held1 = await lease(r1.token, ['zap_baseline'], 4);
     const held2 = await lease(r2.token, ['zap_baseline'], 4);
-    const all = [...held1.map((j) => ({ j, t: r1.token })), ...held2.map((j) => ({ j, t: r2.token }))];
-    const rows = await Promise.all(all.map(async (x) => ({ ...x, row: await jobRow(x.j.id) })));
+    const all0 = [...held1.map((j) => ({ j, t: r1.token })), ...held2.map((j) => ({ j, t: r2.token }))];
+    const rows = await Promise.all(all0.map(async (x) => ({ ...x, row: await jobRow(x.j.id) })));
     const aJob = rows.find((x) => x.row?.run_id === runA)!;
     const bJob = rows.find((x) => x.row?.org_id === B.fx.orgId)!;
     expect(aJob && bJob, 'both orgs have a leased zap job').toBeTruthy();
@@ -192,6 +193,21 @@ describe('Acceptance 8 — leasing and completion', () => {
     expect(made.status, made.text).toBe(201);
     expect((await api(owner, 'GET', base)).body.items[0].sensitive).toBe(true);
     expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'CSV', sensitive: true })).status).toBe(422);
+    // Passwords, tokens, cookies: only after the platform administrator allows it, and no longer once it is turned off.
+    const everything = { kind: 'TECHNICAL', format: 'PDF', secrets: true };
+    const allow = (enabled: boolean) => adminApi(sa, 'PATCH', `/api/admin/orgs/${A.fx.orgId}/evidence-unmasked`, { enabled, reason: 'synthetic test' });
+    expect((await api(owner, 'POST', base, everything)).status).toBe(403);
+    expect((await adminApi(sp, 'PATCH', `/api/admin/orgs/${A.fx.orgId}/evidence-unmasked`, { enabled: true })).status).toBe(403);
+    okr(await allow(true), [200]);
+    const all = await api(owner, 'POST', base, everything);
+    expect(all.status, all.text).toBe(201);
+    const get = () => raw(`${base}/${all.body.id}/download`, { headers: { cookie: owner.cookie } });
+    expect((await get()).status).toBe(200);
+    okr(await allow(false), [200]);
+    expect((await get()).status).toBe(403);
+    expect(evidenceData({ note: 'password=hunter2secret' }, 'ALL')).toContain('hunter2secret');
+    expect(evidenceData({ note: 'password=hunter2secret', k: 'nrn_abc_def123' }, 'PERSONAL')).not.toMatch(/hunter2secret|nrn_abc/);
+    expect(evidenceData({ k: 'nrn_abc_def123' }, 'ALL')).not.toContain('nrn_abc');
     await E.DB.prepare("UPDATE memberships SET role = 'ANALYST' WHERE user_id = ? AND org_id = ?").bind(A.fx.users.owner.id, A.fx.orgId).run();
     expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'PDF', sensitive: true })).status).toBe(403);
     expect((await raw(`${base}/${made.body.id}/download`, { headers: { cookie: owner.cookie } })).status).toBe(403);

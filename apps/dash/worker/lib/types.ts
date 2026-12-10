@@ -84,7 +84,9 @@ export interface OrgLimits { max_assets: number; max_members: number; max_projec
   /** Additive (orchestrator): scan runs per UTC day. */
   max_scans_per_day: number;
   /** Additive (AI, S6): Claude tokens (input + output + cache) per UTC calendar month. */
-  ai_tokens_per_month: number }
+  ai_tokens_per_month: number;
+  /** Set by the platform administrator: evidence may be kept and reported unmasked (passwords, tokens, cookies). */
+  evidence_unmasked?: boolean }
 /** Defaults for orgs whose `limits` JSON omits a key (STANDARD plan). Admin can override per org. */
 export const DEFAULT_LIMITS: OrgLimits = { max_assets: 500, max_members: 50, max_projects: 50, max_import_mb: 5, max_reports_per_day: 50, max_scans_per_day: 20, ai_tokens_per_month: 200_000 };
 

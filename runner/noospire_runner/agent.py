@@ -17,7 +17,7 @@ from .config import RunnerConfig
 from .egress import EgressDenied, EgressPolicy
 from .engines import available, build_registry
 from .engines.base import BudgetExceeded, Engine, JobContext, JobRejected, parse_job
-from .result import build_result
+from .result import UNMASKED, build_result
 
 log = logging.getLogger("noospire.runner")
 
@@ -72,6 +72,7 @@ class Runner:
             ctx = JobContext(job=job, policy=policy, limits=limits, workdir=workdir, progress=progress,
                              lab_mode=self.cfg.lab_mode, nuclei_templates=self.cfg.nuclei_templates)
             deadline = min(engine.manifest["timeout_s"], job.timeout_s or 10 ** 6) + 60
+            UNMASKED.set(job.unmasked)
             result = await asyncio.wait_for(engine.run(ctx), timeout=deadline)
             result["summary"].setdefault("requests", ctx.requests)
             result["summary"]["engine_version"] = engine.manifest["version"]

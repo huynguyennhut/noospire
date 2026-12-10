@@ -110,11 +110,15 @@ r.post('/lease', async (c) => {
   const engines = b.engines.filter((e) => advertised.has(e));
   await requeueExpired(c.env.DB);
   const jobs = await leaseJobs(c.env.DB, { execution: 'RUNNER', leasedBy: runner.id, engines, max: b.max });
+  const orgs = [...new Set(jobs.map((j) => j.org_id))];
+  const unmasked = new Set(orgs.length ? (await c.env.DB.prepare(`SELECT id, limits FROM organizations WHERE id IN (${orgs.map(() => '?').join(',')})`).bind(...orgs)
+    .all<{ id: string; limits: string }>()).results.filter((o) => parseJson<{ evidence_unmasked?: boolean }>(o.limits, {}).evidence_unmasked === true).map((o) => o.id) : []);
   const update = Promise.all([...new Set(jobs.map(j => j.run_id))].map(runId => pollScanWatches(c.env, 25, runId))).catch(() => undefined);
   try { c.executionCtx.waitUntil(update); } catch { await update; }
   return c.json({
     jobs: jobs.map((j) => ({
       id: j.id, run_id: j.run_id, engine_id: j.engine_id, attempt: j.attempts, timeout_s: j.timeout_s, lease_expires_at: j.lease_expires_at,
+      unmasked: unmasked.has(j.org_id),
       input: parseJson(j.input, {}),
     })),
     ignored_engines: b.engines.filter((e) => !advertised.has(e)),

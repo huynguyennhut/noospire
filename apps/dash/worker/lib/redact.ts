@@ -41,6 +41,15 @@ export function redact(input: string | null | undefined, maxLen = 8000, keepPers
   return s;
 }
 
+/** Only NoosPire's own keys; for evidence an administrator allowed to be kept unmasked. */
+export function redactOwnTokens(v: unknown, depth = 0): unknown {
+  if (depth > 6) return '[…]';
+  if (typeof v === 'string') return v.replace(/\b(?:nst|nrn)_[a-z0-9]+_[a-z0-9]+\b/gi, '[REDACTED:token]').slice(0, 2000);
+  if (Array.isArray(v)) return v.slice(0, 100).map((x) => redactOwnTokens(x, depth + 1));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactOwnTokens(x, depth + 1)]));
+  return v;
+}
+
 /** Deep-redact a JSON-able value; drops keys that are secret by name. */
 export function redactValue(v: unknown, depth = 0, keepPersonal = false): unknown {
   if (depth > 6) return '[…]';

@@ -178,6 +178,27 @@ r.patch('/:id/plan', async (c) => {
   return c.json({ id: orgId, plan: body.plan, limits: { ...DEFAULT_LIMITS, ...nextStored } });
 });
 
+/* ---------------- Unmasked evidence ----------------
+   Lets the organization's owners and administrators export reports with passwords, tokens and cookies readable, and lets
+   scans keep them (encrypted). Off by default; turning it off also blocks downloads of reports made this way. */
+const UnmaskBody = z.object({ enabled: z.boolean(), reason: z.string().trim().max(1000).optional() }).strict();
+r.patch('/:id/evidence-unmasked', async (c) => {
+  requireSuperadmin(c); requireStepUp(c);
+  const admin = c.get('admin');
+  const body = parseWith(UnmaskBody, await readJsonBody(c.req, 4 * 1024));
+  const orgId = c.req.param('id');
+  const db = c.env.DB;
+  const upd = await db.prepare(`UPDATE organizations SET limits = json_set(COALESCE(NULLIF(limits, ''), '{}'), '$.evidence_unmasked', json(?)) WHERE id = ?`)
+    .bind(body.enabled ? 'true' : 'false', orgId).run();
+  if (!upd.meta.changes) throw notFound();
+  const meta = { evidence_unmasked: body.enabled, reason: body.reason || null };
+  await db.batch([
+    platformAuditStmt(db, { admin, action: 'org.limits_set', orgId, objectType: 'org', objectId: orgId, meta }),
+    auditStmt(db, { orgId, actor: `platform:${admin.id}`, actorLabel: 'NoosPire platform admin', action: 'org.update', objectType: 'org', objectId: orgId, meta }),
+  ]);
+  return c.json({ id: orgId, evidence_unmasked: body.enabled });
+});
+
 /* ---------------- Ownership attestation (written authorization) ----------------
    For an org whose owner authorized assessment in writing/meeting but cannot publish a DNS/HTTP proof.
    SUPERADMIN + step-up; reference + reason required; audited in the platform AND the tenant audit log;

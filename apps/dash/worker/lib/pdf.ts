@@ -213,7 +213,7 @@ function headerBlock(L: Layout, d: ReportData): void {
   L.gap(4);
   L.paragraph(`Thời điểm xuất: ${fmtTime(d.exported_at)}`, { size: 9, color: C.muted });
   L.paragraph(`Bộ lọc: ${filterSummary(d)}`, { size: 9, color: C.muted });
-  L.paragraph('Phân loại: Nội bộ — chứa thông tin bảo mật của doanh nghiệp. ' + (d.sensitive ? 'MẬT: bằng chứng hiển thị dữ liệu cá nhân thật, không gửi ra ngoài.' : 'Bằng chứng đã được che thông tin nhạy cảm.'), { size: 8.5, color: C.muted });
+  L.paragraph('Phân loại: Nội bộ — chứa thông tin bảo mật của doanh nghiệp. ' + (d.secrets ? 'TUYỆT MẬT: bằng chứng hiển thị nguyên văn, không gửi ra ngoài.' : d.sensitive ? 'MẬT: bằng chứng hiển thị dữ liệu cá nhân thật, không gửi ra ngoài.' : 'Bằng chứng đã được che thông tin nhạy cảm.'), { size: 8.5, color: C.muted });
   L.gap(6);
 }
 
@@ -478,7 +478,8 @@ function cover(L: Layout, d: ReportData, reportId: string, overall: string): voi
   ], { size: 9 });
   L.gap(10);
   L.paragraph('Tài liệu chứa thông tin nhạy cảm về an ninh hệ thống của khách hàng. Không sao chép, phân phối ra bên ngoài khi chưa có sự đồng ý bằng văn bản. '
-    + (d.sensitive ? 'BẢN MẬT: bằng chứng hiển thị dữ liệu cá nhân thật (email, số điện thoại, dãy số); chỉ mật khẩu, token và cookie được che. Bằng chứng của các lượt quét cũ có thể vẫn ở dạng đã che.'
+    + (d.secrets ? 'BẢN TUYỆT MẬT: bằng chứng hiển thị nguyên văn, kể cả mật khẩu, token và cookie nếu máy quét thu được. Chỉ dành cho người xử lý sự cố; đổi các bí mật này sau khi khắc phục. Bằng chứng của các lượt quét cũ có thể vẫn ở dạng đã che.'
+      : d.sensitive ? 'BẢN MẬT: bằng chứng hiển thị dữ liệu cá nhân thật (email, số điện thoại, dãy số); chỉ mật khẩu, token và cookie được che. Bằng chứng của các lượt quét cũ có thể vẫn ở dạng đã che.'
       : 'Bằng chứng trong báo cáo đã được che các dữ liệu bí mật (mật khẩu, token, cookie, thông tin cá nhân).'), { size: 8.5, color: C.muted });
 }
 

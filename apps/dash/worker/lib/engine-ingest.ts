@@ -4,11 +4,11 @@ import { z } from 'zod';
 import type { Env, Severity } from './types';
 import { SEVERITIES } from './types';
 import { fingerprintOf, ingest, runChunked, type NormalizedFinding } from './ingest-core';
-import { redact, redactValue } from './redact';
+import { redact, redactOwnTokens, redactValue } from './redact';
 import { auditStmt } from './audit';
 import { encryptString } from './crypto';
 import { HttpError } from './errors';
-import { id as newId, now, sha256Hex } from './util';
+import { id as newId, now, parseJson, sha256Hex } from './util';
 import type { EngineResult } from '../engines/types';
 import type { JobRow, RunRow } from './orchestrator';
 import { afterEngineIngest } from './techinv-hook';
@@ -50,8 +50,8 @@ export const EngineResultSchema = z.object({
 });
 
 /** Redacts and caps one evidence item at 16 KB (oversized data is replaced by a truncated preview). */
-export function evidenceData(data: unknown, keepPersonal = false): string {
-  const red = redactValue(data, 0, keepPersonal);
+export function evidenceData(data: unknown, keep: 'NONE' | 'PERSONAL' | 'ALL' = 'NONE'): string {
+  const red = keep === 'ALL' ? redactOwnTokens(data) : redactValue(data, 0, keep === 'PERSONAL');
   let s = JSON.stringify(red ?? {});
   if (s.length > MAX_EVIDENCE_BYTES) s = JSON.stringify({ truncated: true, preview: s.slice(0, MAX_EVIDENCE_BYTES - 200) });
   return s;
@@ -105,6 +105,8 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
     idempotencyKey: `scanjob:${job.id}:${job.attempts}`, bodySha256: await sha256Hex(body), bytes: body.length,
     prepare: () => ({ assetId: run.asset_id, projectId: run.project_id, findings: findings.map(toNormalized) }),
   });
+  const orgRow = await db.prepare('SELECT limits FROM organizations WHERE id = ?').bind(run.org_id).first<{ limits: string }>();
+  const unmasked = parseJson<{ evidence_unmasked?: boolean }>(orgRow?.limits ?? null, {}).evidence_unmasked === true;
   const t = now();
   const stmts: D1PreparedStatement[] = [];
   const present = new Set<string>();
@@ -126,7 +128,7 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
       run.id, wasSeen ? 1 : 0, fid, run.org_id, sourceId));
     for (const ev of [...f.evidence, ...(extraEv.get(f.fingerprint) ?? [])].slice(0, 20)) {
       const masked = evidenceData(ev.data);
-      const full = evidenceData(ev.full ?? ev.data, true);
+      const full = evidenceData(ev.full ?? ev.data, unmasked ? 'ALL' : 'PERSONAL');
       const sealed = full !== masked && env.DATA_KEY ? await encryptString(env, full, `evidence:${run.org_id}`) : null;
       stmts.push(db.prepare(
         'INSERT INTO finding_evidence (id, org_id, finding_id, scan_run_id, engine_id, kind, data, data_full, observed_at) VALUES (?,?,?,?,?,?,?,?,?)',

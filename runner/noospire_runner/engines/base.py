@@ -43,6 +43,7 @@ class Job:
     limits: Dict[str, Any]
     config: Dict[str, Any]
     timeout_s: Optional[int] = None
+    unmasked: bool = False
 
 
 def parse_job(raw: Dict[str, Any]) -> Job:
@@ -63,7 +64,8 @@ def parse_job(raw: Dict[str, Any]) -> Job:
     config = inp.get("config") if isinstance(inp.get("config"), dict) else {}
     t = raw.get("timeout_s")
     return Job(id=jid, engine_id=engine_id, target_url=target, allow_hosts=hosts, limits=limits,
-               config=config, timeout_s=t if isinstance(t, int) and t > 0 else None)
+               config=config, timeout_s=t if isinstance(t, int) and t > 0 else None,
+               unmasked=raw.get("unmasked") is True)
 
 
 def _num(v: Any, default: float) -> float:

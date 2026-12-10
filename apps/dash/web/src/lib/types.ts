@@ -142,7 +142,7 @@ export interface Overview {
 export interface Report {
   id: string; kind: 'EXECUTIVE' | 'TECHNICAL'; format: 'PDF' | 'CSV'; bytes: number; created_at: string;
   filters?: Record<string, string | string[]> | string; created_by?: string | { id: string; name: string | null }; created_by_name?: string | null;
-  can_download?: boolean; sensitive?: boolean;
+  can_download?: boolean; sensitive?: boolean; secrets?: boolean;
 }
 
 export interface Member { user_id: string; name: string; email: string; role: Role; project_ids: string[] | null; created_at: string }

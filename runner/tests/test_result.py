@@ -39,6 +39,20 @@ def test_evidence_redacted():
     assert "alice@example.com" in full and "abcdefghijklmnop" not in full and "eyJhbGci" not in full and "sid=abc" not in full
 
 
+def test_unmasked_only_when_allowed():
+    from noospire_runner.result import UNMASKED
+    data = {"note": "password=hunter2secret", "cookie": "sid=abc123", "body": "<html>", "own": "nrn_abc_def123"}
+    assert "hunter2secret" not in json.dumps(make_evidence("TEXT", data))
+    tok = UNMASKED.set(True)
+    try:
+        ev = make_evidence("TEXT", data)
+    finally:
+        UNMASKED.reset(tok)
+    assert "hunter2secret" not in json.dumps(ev["data"])
+    assert ev["full"]["note"] == "password=hunter2secret" and ev["full"]["cookie"] == "sid=abc123"
+    assert ev["full"]["body"] == "[REDACTED]" and "nrn_abc" not in json.dumps(ev)
+
+
 def test_public_url_paths_stay_readable():
     url = "https://edu.example/bai-viet/cach-chon-nganh-phu-hop-voi-ban-than-trong-nam-hoc-2027-2028"
     num = "https://edu.example/khoa-hoc/khoa-2k9-1718000000000"

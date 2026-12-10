@@ -18,11 +18,12 @@ export function ReportsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [severity, setSeverity] = useState('');
-  const [real, setReal] = useState(false);
+  const [data, setData] = useState<'MASKED' | 'REAL' | 'ALL'>('MASKED');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const canExport = org.can('report.export');
   const vi = lang === 'vi';
+  const allowAll = (org.me.limits as { evidence_unmasked?: boolean } | undefined)?.evidence_unmasked === true;
   const offerReal = org.can('org.manage') && kind === 'TECHNICAL' && format === 'PDF';
 
   const filters = useMemo(() => {
@@ -53,7 +54,7 @@ export function ReportsPage() {
   const create = async () => {
     setBusy(true); setErr(null);
     try {
-      await api(`/orgs/${org.orgId}/reports`, { body: { kind, format, filters, ...(offerReal && real ? { sensitive: true } : {}) } });
+      await api(`/orgs/${org.orgId}/reports`, { body: { kind, format, filters, ...(offerReal && data !== 'MASKED' ? { sensitive: true, ...(data === 'ALL' ? { secrets: true } : {}) } : {}) } });
       toast(t('rp.created'));
       q.reload();
     } catch (ex) { setErr(ex); } finally { setBusy(false); }
@@ -93,10 +94,14 @@ export function ReportsPage() {
               </div>
               {org.can('org.manage') ? (
                 <div className="field"><span className="label">{vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'}</span>
-                      <Segmented label={vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'} value={real && offerReal ? 'REAL' : 'MASKED'}
-                        onChange={(v) => { setReal(v === 'REAL'); if (v === 'REAL') { setKind('TECHNICAL'); setFormat('PDF'); } }}
-                        options={[{ value: 'MASKED', label: vi ? 'Che dữ liệu nhạy cảm' : 'Mask sensitive data' }, { value: 'REAL', label: vi ? 'Hiện dữ liệu thật' : 'Show real data' }]} />
-                      {real && offerReal ? <p className="small muted" style={{ margin: 0 }}>{vi
+                      <Segmented label={vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'} value={offerReal ? data : 'MASKED'}
+                        onChange={(v) => { setData(v); if (v !== 'MASKED') { setKind('TECHNICAL'); setFormat('PDF'); } }}
+                        options={[{ value: 'MASKED' as const, label: vi ? 'Che dữ liệu nhạy cảm' : 'Mask sensitive data' }, { value: 'REAL' as const, label: vi ? 'Hiện dữ liệu thật' : 'Show real data' },
+                          ...(allowAll ? [{ value: 'ALL' as const, label: vi ? 'Hiện tất cả, kể cả mật khẩu' : 'Show everything, passwords included' }] : [])]} />
+                      {offerReal && data === 'ALL' ? <p className="small muted" style={{ margin: 0 }}>{vi
+                        ? 'Báo cáo kỹ thuật PDF sẽ hiện nguyên văn mọi thứ máy quét lưu được, kể cả mật khẩu, token và cookie. Chỉ chủ sở hữu và quản trị viên tải được. Áp dụng cho dữ liệu quét sau khi quản trị NoosPire bật quyền này.'
+                        : 'The technical PDF will show everything the scans kept, including passwords, tokens and cookies. Only owners and administrators can download it. Applies to data scanned after the NoosPire administrator allowed it.'}</p> : null}
+                      {offerReal && data === 'REAL' ? <p className="small muted" style={{ margin: 0 }}>{vi
                         ? 'Báo cáo kỹ thuật PDF sẽ hiện email, số điện thoại và dãy số thật tìm thấy khi quét. Mật khẩu, token và cookie vẫn được che. Chỉ chủ sở hữu và quản trị viên tải được; bằng chứng của các lượt quét cũ có thể vẫn bị che.'
                         : 'The technical PDF will show the real e-mail addresses, phone numbers and long numbers found. Passwords, tokens and cookies stay masked. Only owners and administrators can download it; evidence from older scans may still be masked.'}</p> : null}
                 </div>
@@ -126,7 +131,7 @@ export function ReportsPage() {
                     <tbody>
                       {items.map((r) => (
                         <tr key={r.id}>
-                          <td data-label={t('rp.col.report')}><span className="row-title">{tx('rp.kind', r.kind)}</span> <Tag>{r.format}</Tag>{r.sensitive ? <> <Tag>{vi ? 'Dữ liệu thật' : 'Real data'}</Tag></> : null}</td>
+                          <td data-label={t('rp.col.report')}><span className="row-title">{tx('rp.kind', r.kind)}</span> <Tag>{r.format}</Tag>{r.sensitive ? <> <Tag>{r.secrets ? (vi ? 'Hiện tất cả' : 'Everything shown') : vi ? 'Dữ liệu thật' : 'Real data'}</Tag></> : null}</td>
                           <td data-label={t('rp.filters')} className="hide-sm">{describe(r.filters)}</td>
                           <td data-label={t('rp.col.created')}>{fmtDateTime(r.created_at)}{creator(r) ? <div className="row-sub">{creator(r)}</div> : null}</td>
                           <td data-label={t('rp.col.size')} className="hide-sm r num">{fmtBytes(r.bytes)}</td>

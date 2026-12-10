@@ -238,6 +238,8 @@ export interface NotAssessedAsset { name: string; identifier: string; type: stri
 export interface ReportData {
   /** Personal data in evidence is readable (an owner or administrator asked for it). */
   sensitive?: boolean;
+  /** Passwords, tokens and cookies too. */
+  secrets?: boolean;
   kind: ReportKind;
   org: { id: string; name: string };
   filters: ReportFilters;
@@ -284,7 +286,7 @@ function clean(f: FindingRow, evidenceLen: number): FindingRow {
 
 export async function gatherReportData(
   db: D1Database, org: OrgContext, kind: ReportKind, f: ReportFilters,
-  opts: { nowIso: string; maxFindings?: number; reveal?: (sealed: string) => Promise<string> },
+  opts: { nowIso: string; maxFindings?: number; reveal?: (sealed: string) => Promise<string>; secrets?: boolean },
 ): Promise<ReportData> {
   const nowIso = opts.nowIso;
   const maxRows = Math.min(opts.maxFindings ?? MAX_TECH_ROWS, MAX_TECH_ROWS);
@@ -331,6 +333,7 @@ export async function gatherReportData(
   return {
     posture,
     sensitive: !!opts.reveal,
+    secrets: !!opts.secrets,
     kind,
     org: { id: org.orgId, name: orgRow?.name ?? org.orgId },
     filters,
@@ -396,7 +399,7 @@ async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, 
       const list = byId.get(r.finding_id) ?? [];
       if (list.length < 2) {
         const full = reveal && r.data_full ? await reveal(r.data_full).catch(() => null) : null;
-        list.push({ kind: r.kind, data: redact(full ?? r.data, 1500, full !== null) ?? '', observed_at: r.observed_at });
+        list.push({ kind: r.kind, data: full !== null ? full.slice(0, 1500) : redact(r.data, 1500) ?? '', observed_at: r.observed_at });
       }
       byId.set(r.finding_id, list);
     }

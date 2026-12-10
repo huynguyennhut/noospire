@@ -67,7 +67,7 @@ _REDACT_RULES: list[tuple[re.Pattern[str], str]] = [
      r"\1: [REDACTED]"),
     (re.compile(r"\bbearer\s+[A-Za-z0-9._~+/=-]{8,}", re.I), "Bearer [REDACTED]"),
     (re.compile(r"\b(set-cookie|cookie)\s*[:=]\s*[^\r\n]+", re.I), r"\1: [REDACTED]"),
-    (re.compile(r"\bnst_[a-z0-9]+_[a-z0-9]+\b", re.I), "[REDACTED:token]"),
+    (re.compile(r"\b(?:nst|nrn)_[a-z0-9]+_[a-z0-9]+\b", re.I), "[REDACTED:token]"),
     (re.compile(r"\b(sk|pk|rk)[-_](live|test|proj|ant)?[-_]?[A-Za-z0-9]{16,}\b"), "[REDACTED:key]"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[REDACTED:aws-key]"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"), "[REDACTED:github-token]"),

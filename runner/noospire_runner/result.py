@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import re
@@ -11,6 +12,8 @@ from urllib.parse import parse_qsl, urlsplit
 from ._backend import redact
 
 SCHEMA = "noospire.engine-result/v1"
+# Set per job from the lease: the platform administrator allowed this organization to see evidence unmasked.
+UNMASKED: "contextvars.ContextVar[bool]" = contextvars.ContextVar("unmasked", default=False)
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
 CONFIDENCES = ("LOW", "MEDIUM", "HIGH", "CONFIRMED")
 CATEGORIES = ("DISCOVERY", "NETWORK", "WEB", "API", "EMAIL", "CLOUD", "SUPPLY_CHAIN")
@@ -19,6 +22,10 @@ EVIDENCE_MAX_BYTES = 16 * 1024
 MAX_FINDINGS = 1000
 MAX_EVIDENCE_PER_FINDING = 5
 REF_TYPES = ("CWE", "CVE", "OWASP", "URL")  # control-plane enum; anything else is dropped
+
+# Bodies are never collected, whoever asks. NoosPire's own keys are never shown.
+_BODY_KEY = re.compile(r"^(body|response_body|request_body|raw|request|response)$", re.I)
+_OWN_TOKEN = re.compile(r"\b(?:nst|nrn)_[a-z0-9]+_[a-z0-9]+\b", re.I)
 
 # Keys whose values are never forwarded, whatever they contain.
 _DROP_KEY = re.compile(r"^(cookie|set-cookie|authorization|proxy-authorization|body|response_body|"
@@ -61,22 +68,24 @@ def fingerprint(engine_id: str, rule_id: str, location: str = "", param: str = "
     return f"{engine_id}:{hashlib.sha256(basis.encode()).hexdigest()[:32]}"
 
 
-def _clean(value: Any, depth: int = 0, keep_personal: bool = False) -> Any:
+def _clean(value: Any, depth: int = 0, keep_personal: bool = False, keep_secrets: bool = False) -> Any:
     if depth > 6:
         return "[truncated:depth]"
     if isinstance(value, dict):
         out = {}
         for k, v in list(value.items())[:50]:
             ks = str(k)[:64]
-            if _DROP_KEY.match(ks):
+            if (_BODY_KEY if keep_secrets else _DROP_KEY).match(ks):
                 out[ks] = "[REDACTED]"
             else:
-                out[ks] = _clean(v, depth + 1, keep_personal)
+                out[ks] = _clean(v, depth + 1, keep_personal, keep_secrets)
         return out
     if isinstance(value, (list, tuple)):
-        return [_clean(v, depth + 1, keep_personal) for v in list(value)[:50]]
+        return [_clean(v, depth + 1, keep_personal, keep_secrets) for v in list(value)[:50]]
     if isinstance(value, bool) or value is None or isinstance(value, (int, float)):
         return value
+    if keep_secrets:
+        return _OWN_TOKEN.sub("[REDACTED:token]", str(value))[:2000]
     return redact(str(value), 2000, keep_personal)
 
 
@@ -88,9 +97,9 @@ def make_evidence(kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
     if len(blob.encode()) > EVIDENCE_MAX_BYTES:
         cleaned = {"truncated": True, "preview": redact(blob, 4000)}
     out = {"kind": kind, "data": cleaned}
-    # What the owner may choose to see in a report: personal data readable, secrets still masked. The control
-    # plane encrypts it. Only sent when it differs.
-    full = _clean(data, 0, True)
+    # What the owner may choose to see in a report: personal data readable, and secrets too when the
+    # platform administrator allowed it. The control plane encrypts it. Only sent when it differs.
+    full = _clean(data, 0, True, UNMASKED.get())
     if full != cleaned and not cleaned.get("truncated") and len(json.dumps(full, ensure_ascii=False).encode()) <= EVIDENCE_MAX_BYTES:
         out["full"] = full
     return out

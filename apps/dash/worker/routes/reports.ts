@@ -20,6 +20,8 @@ const Body = z.object({
   format: z.enum(['PDF', 'CSV']),
   /** Technical PDF with personal data readable (owner/administrator only). */
   sensitive: z.boolean().default(false),
+  /** Passwords, tokens and cookies too; only when the platform administrator allowed it for this organization. */
+  secrets: z.boolean().default(false),
   filters: z.object({
     project_id: z.string().min(1).max(64).optional(),
     asset_id: z.string().min(1).max(64).optional(),
@@ -43,7 +45,7 @@ interface ReportRow {
 }
 
 /** Stored filters also record the project scope the report was generated under. */
-interface StoredFilters extends ReportFilters { scope_project_ids?: string[] | null; sensitive?: boolean }
+interface StoredFilters extends ReportFilters { scope_project_ids?: string[] | null; sensitive?: boolean; secrets?: boolean }
 
 /** A project-scoped member may only see reports generated within their own project scope. */
 function withinScope(org: OrgContext, row: ReportRow): boolean {
@@ -54,7 +56,9 @@ function withinScope(org: OrgContext, row: ReportRow): boolean {
 }
 
 function mayDownload(org: OrgContext, row: ReportRow, userId: string): boolean {
-  if (parseJson<StoredFilters>(row.filters, {}).sensitive && !can(org, 'org.manage')) return false;
+  const stored = parseJson<StoredFilters>(row.filters, {});
+  if (stored.sensitive && !can(org, 'org.manage')) return false;
+  if (stored.secrets && !org.limits.evidence_unmasked) return false;
   return can(org, 'report.export') || (can(org, 'report.read') && row.created_by === userId);
 }
 
@@ -79,7 +83,7 @@ r.post('/', async (c) => {
     to: pf.to,
     severity: pf.severity ? ([] as string[]).concat(pf.severity) as ReportFilters['severity'] : undefined,
   };
-  return c.json(await createReport(c.env, org, user, kind, format, filters, { sensitive: parsed.data.sensitive }), 201);
+  return c.json(await createReport(c.env, org, user, kind, format, filters, { sensitive: parsed.data.sensitive, secrets: parsed.data.secrets }), 201);
 });
 
 r.get('/', async (c) => {
@@ -98,9 +102,9 @@ r.get('/', async (c) => {
   ).bind(...binds).all<ReportRow>();
   const visible = results.filter((row) => withinScope(org, row));
   const items = visible.slice((page - 1) * size, page * size).map((row) => {
-    const { scope_project_ids: _s, sensitive, ...filters } = parseJson<StoredFilters>(row.filters, {});
+    const { scope_project_ids: _s, sensitive, secrets, ...filters } = parseJson<StoredFilters>(row.filters, {});
     return {
-      id: row.id, kind: row.kind, format: row.format, filters, sensitive: !!sensitive, bytes: row.bytes,
+      id: row.id, kind: row.kind, format: row.format, filters, sensitive: !!sensitive, secrets: !!secrets, bytes: row.bytes,
       created_by: { id: row.created_by, name: row.created_by_name ?? null }, created_at: row.created_at,
       can_download: mayDownload(org, row, user.id),
     };
