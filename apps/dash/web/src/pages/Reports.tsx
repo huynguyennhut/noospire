@@ -93,15 +93,12 @@ export function ReportsPage() {
               </div>
               {org.can('org.manage') ? (
                 <div className="field"><span className="label">{vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'}</span>
-                  {offerReal ? (
-                    <>
-                      <Segmented label={vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'} value={real ? 'REAL' : 'MASKED'} onChange={(v) => setReal(v === 'REAL')}
+                      <Segmented label={vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'} value={real && offerReal ? 'REAL' : 'MASKED'}
+                        onChange={(v) => { setReal(v === 'REAL'); if (v === 'REAL') { setKind('TECHNICAL'); setFormat('PDF'); } }}
                         options={[{ value: 'MASKED', label: vi ? 'Che dữ liệu nhạy cảm' : 'Mask sensitive data' }, { value: 'REAL', label: vi ? 'Hiện dữ liệu thật' : 'Show real data' }]} />
-                      {real ? <p className="small muted" style={{ margin: 0 }}>{vi
-                        ? 'PDF sẽ hiện email, số điện thoại và dãy số thật tìm thấy khi quét. Mật khẩu, token và cookie vẫn được che. Chỉ chủ sở hữu và quản trị viên tải được; bằng chứng của các lượt quét cũ có thể vẫn bị che.'
-                        : 'The PDF will show the real e-mail addresses, phone numbers and long numbers found. Passwords, tokens and cookies stay masked. Only owners and administrators can download it; evidence from older scans may still be masked.'}</p> : null}
-                    </>
-                  ) : <p className="small muted" style={{ margin: 0 }}>{vi ? 'Chọn báo cáo kỹ thuật dạng PDF để có thể hiện dữ liệu thật.' : 'Choose the technical PDF to be able to show real data.'}</p>}
+                      {real && offerReal ? <p className="small muted" style={{ margin: 0 }}>{vi
+                        ? 'Báo cáo kỹ thuật PDF sẽ hiện email, số điện thoại và dãy số thật tìm thấy khi quét. Mật khẩu, token và cookie vẫn được che. Chỉ chủ sở hữu và quản trị viên tải được; bằng chứng của các lượt quét cũ có thể vẫn bị che.'
+                        : 'The technical PDF will show the real e-mail addresses, phone numbers and long numbers found. Passwords, tokens and cookies stay masked. Only owners and administrators can download it; evidence from older scans may still be masked.'}</p> : null}
                 </div>
               ) : null}
               <p className="small muted">{t('rp.filters')}: {describe(filters)}</p>
