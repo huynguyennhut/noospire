@@ -11,11 +11,13 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local --env demo",
     "db:seed:demo": "node scripts/seed-demo.mjs > .wrangler/seed-demo.sql && wrangler d1 execute DB --local --env demo --file .wrangler/seed-demo.sql",
     "test": "vitest run",
-    "deploy:production": "npm run build && wrangler deploy --env production",
+    "app:build": "wrangler deploy --dry-run --env production --outdir .wrangler/app/dash && wrangler deploy --dry-run -c wrangler.admin.jsonc --env production --outdir .wrangler/app/admin && npm run bot:build",
+    "app:restart": "npm run app:build && docker compose -f app-host/compose.yml stop app && python3 app-host/db.py && docker compose -f app-host/compose.yml up -d --force-recreate app",
+    "deploy:production": "npm run build && wrangler deploy -c wrangler.proxy-dash.jsonc",
     "dev:admin": "wrangler dev -c wrangler.admin.jsonc --env demo --port 8797",
     "bot:build": "esbuild bot-host/entry.ts --bundle --platform=node --format=esm --loader:.ttf=binary --outfile=.wrangler/bot-host/bundle.mjs",
     "build:admin": "vite build --config admin-web/vite.config.ts",
-    "deploy:admin:production": "npm run build:admin && wrangler deploy -c wrangler.admin.jsonc --env production"
+    "deploy:admin:production": "npm run build:admin && wrangler deploy -c wrangler.proxy-admin.jsonc"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.13.0",

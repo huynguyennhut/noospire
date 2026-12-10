@@ -1,0 +1,26 @@
+// Cloudflare side while NoosPire runs on the owner's machine (docs/APP_HOST.md). Never name a Worker "dash" or "admin".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "noospire-dash",
+  "main": "app-host/proxy.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": []
+  },
+  "vars": {
+    "APP": "dash",
+    "ORIGIN_URL": "https://nhut-nguyen-hp-envy-laptop-13-aq1xxx.tailf116ec.ts.net"
+  }
+}

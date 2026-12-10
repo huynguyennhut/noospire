@@ -1,3 +1,4 @@
+import { orgPosture, type PostureResult } from './posture';
 // OWNER: reports agent. Data gathering shared by GET /overview and report exports.
 // Every query is tenant-filtered by org_id (from the session-resolved OrgContext) and by
 // projectFilter() for project-scoped members. Evidence is redacted again before export.
@@ -245,6 +246,8 @@ export interface ReportData {
   sources: SourceFreshness[];
   not_assessed: { assets: NotAssessedAsset[]; assets_count: number; sources_never: SourceFreshness[] };
   progress: { opened: number; resolved: number };
+  /** Score per assessed area; only for a report on the whole organization. */
+  posture?: PostureResult;
   top_risks: FindingRow[];
   overdue: FindingRow[];
   findings: FindingRow[];          // TECHNICAL only (empty for EXECUTIVE)
@@ -322,7 +325,9 @@ export async function gatherReportData(
   const pentest = kind === 'TECHNICAL' ? await gatherPentest(db, org, filters, period, findings) : undefined;
   const progress = overview.trend.reduce((acc, p) => ({ opened: acc.opened + p.new, resolved: acc.resolved + p.resolved }), { opened: 0, resolved: 0 });
 
+  const posture = !filters.project_id && !filters.environment && !filters.severity && !org.projectIds ? await orgPosture(db, org, nowIso) : undefined;
   return {
+    posture,
     kind,
     org: { id: org.orgId, name: orgRow?.name ?? org.orgId },
     filters,

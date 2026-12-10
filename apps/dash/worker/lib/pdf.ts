@@ -521,6 +521,15 @@ export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
   L.paragraph(`Các công cụ ghi nhận ${raw} lượt phát hiện; những lượt trùng nhau (cùng một vấn đề trên nhiều trang hoặc do nhiều công cụ thấy) đã được gộp thành một vấn đề. `
     + `Ngoài ra trong kỳ: ${closed('RESOLVED')} phát hiện đã khắc phục, ${closed('FALSE_POSITIVE')} được xác định là báo nhầm.`, { size: 9 });
   const keys = open.slice(0, 5);
+  if (d.posture) {
+    const P: Record<string, string> = { EMAIL: 'Email', WEB_CONFIG: 'Cấu hình web', TLS: 'TLS / chứng chỉ', DNS: 'DNS', EXPOSURE: 'Dịch vụ lộ ra Internet', WEB_APP: 'Ứng dụng web', API: 'API', SUPPLY_CHAIN: 'Chuỗi cung ứng' };
+    L.heading('Điểm theo hạng mục', 2);
+    L.table([{ header: 'Hạng mục', width: 2.2 }, { header: 'Điểm / 100', width: 1.2 }, { header: 'Tài sản đã đánh giá', width: 1.4 }, { header: 'Phát hiện đang mở', width: 1.4 }],
+      [...d.posture.categories.map((c) => [P[c.key] ?? c.key, c.status === 'ASSESSED' && c.score !== null ? String(Math.round(c.score)) : c.status === 'NOT_APPLICABLE' ? 'Không áp dụng' : 'Chưa đánh giá',
+        c.status === 'NOT_APPLICABLE' ? '—' : `${c.assessed_assets}/${c.applicable_assets}`, c.status === 'NOT_APPLICABLE' ? '—' : String(c.open_findings)]),
+      ['Chỉ số chung', d.posture.aggregate === null ? 'Chưa đủ dữ liệu' : String(Math.round(d.posture.aggregate)), `Độ phủ ${Math.round(d.posture.coverage * 100)}%`, '']]);
+    L.paragraph('Điểm phản ánh những gì đã kiểm tra, không phải bằng chứng an toàn. "Chưa đánh giá" không có nghĩa là đạt.');
+  }
   if (keys.length) {
     L.heading('Các vấn đề chính cần xử lý', 2);
     keys.forEach((f) => L.paragraph(`• [${findingId(open.indexOf(f))}] ${f.title}: ${VI.severity[f.severity].toLowerCase()}, ${f.affected.length} máy chủ`, { size: 9.5 }));

@@ -1,4 +1,7 @@
 # Bot host (the owner's machine)
+
+Replaced on 2026-12-10 by [APP_HOST.md](APP_HOST.md); `noospire-bot.service` is disabled. Do not run both.
+
 The Telegram bot runs on this machine as the systemd user service `noospire-bot`; the dash and admin stay on Cloudflare.
 It long-polls Telegram (no open port) and runs the same code as the Worker, so it is not bound by the Workers CPU
 limit: PDF reports exceed it on Cloudflare. Data stays in D1; D1's daily quota still applies.

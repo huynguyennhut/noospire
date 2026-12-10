@@ -210,6 +210,8 @@ export async function recordUsage(db: D1Database, r: UsageRecord): Promise<void>
 
 /* ---------------- Model call ---------------- */
 export interface AiCallInput<T> {
+  /** false = never ask the model to fix a malformed answer. */
+  repair?: boolean;
   env: Env; org: OrgContext; userId: string; feature: AiFeature;
   system: string; user: string; schema: Record<string, unknown>; validator: z.ZodType<T>;
 }
@@ -301,8 +303,19 @@ ${JSON.stringify(i.schema)}`;
     await record('MAX_TOKENS', msg.usage);
     throw new HttpError(502, 'ai_truncated', 'The AI answer was cut off; try again');
   }
-  const text = (msg.content ?? []).filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('');
-  const parsed = i.validator.safeParse(extractJson(text));
+  const textOf = (m: Anthropic.Beta.BetaMessage) => (m.content ?? []).filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('');
+  let parsed = i.validator.safeParse(extractJson(textOf(msg)));
+  if (!parsed.success && i.repair !== false) {
+    // One repair: gateways that ignore the JSON format sometimes return prose, broken quoting or extra fields.
+    const raw = extractJson(textOf(msg));
+    const wrong = raw === undefined ? 'it is not valid JSON (escape quotes and line breaks inside strings)' : parsed.error.issues.slice(0, 5).map((x) => `${x.path.join('.') || 'object'}: ${x.message}`).join('; ');
+    console.log('ai bad output', i.feature, raw === undefined ? 'not_json' : wrong.slice(0, 200)); // field names only, never content
+    await record('BAD_OUTPUT', msg.usage);
+    try {
+      msg = await client.beta.messages.create({ ...base, messages: [...base.messages, { role: 'assistant', content: textOf(msg) || '{}' }, { role: 'user', content: `That answer was rejected: ${wrong}. Return the same answer as ONLY one JSON object that matches the schema.` }] });
+      if (msg.stop_reason !== 'refusal' && msg.stop_reason !== 'max_tokens') parsed = i.validator.safeParse(extractJson(textOf(msg)));
+    } catch { await record('UPSTREAM_ERROR'); throw new HttpError(502, 'ai_bad_output', 'The AI answer did not match the expected format and was discarded'); }
+  }
   if (!parsed.success) {
     await record('BAD_OUTPUT', msg.usage);
     throw new HttpError(502, 'ai_bad_output', 'The AI answer did not match the expected format and was discarded');
