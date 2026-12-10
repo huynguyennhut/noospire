@@ -3,7 +3,7 @@
 // The container's network namespace refuses private, loopback-range and Tailscale addresses (egress.sh).
 // QUIET=1: API only, no cron and no bot (for checking a copy of the data).
 import { createServer } from 'node:http';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -50,11 +50,33 @@ const DB = await mf.getD1Database('DB', 'dash');
 const env = { ...vars, ...defined({ DATA_KEY: DASH_DATA_KEY, DATA_KEY_SHARED, TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL }), DB };
 log('database ok, organizations:', (await DB.prepare('SELECT COUNT(*) AS n FROM organizations').first()).n);
 
+const pending = new Set();
+const track = (p) => { const q = Promise.resolve(p).catch((e) => log('background work failed:', why(e))).finally(() => pending.delete(q)); pending.add(q); };
+
 /* ---------------- API: only for requests that carry the proxy's key ---------------- */
 const digest = (s) => createHash('sha256').update(String(s ?? '')).digest();
 const KEY = digest(ORIGIN_KEY);
 const MAX_BODY = 26 * 1024 * 1024;
 const DROP = new Set(['host', 'connection', 'transfer-encoding', 'content-length', 'accept-encoding', 'expect', 'x-noospire-key', 'x-noospire-app', 'x-noospire-ip', 'cf-connecting-ip']);
+// Cloudflare drops a request that has no answer after about 100 s and the AI gateway can be slower than that. After 45 s the
+// browser gets 202 { pending } and asks again at /api/pending/<id> (same session only); see api() in web/src/lib/api.ts.
+const AI_PATH = /^\/api\/orgs\/[^/]+\/ai\/(?:ask|findings\/[^/]+\/explain|scans\/[^/]+\/summary)$/;
+const JSON_TYPE = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+const slow = new Map();
+function send(s, r) {
+  const out = {};
+  for (const [k, v] of r.headers) if (!['transfer-encoding', 'content-length', 'content-encoding', 'connection', 'set-cookie'].includes(k)) out[k] = v;
+  const cookies = r.headers.getSetCookie();
+  if (cookies.length) out['set-cookie'] = cookies;
+  s.writeHead(r.status, out);
+}
+async function reply(s, job, id) {
+  const x = await Promise.race([job.done, sleep(45_000)]);
+  if (!x) { s.writeHead(202, JSON_TYPE).end(JSON.stringify({ pending: id })); return; }
+  slow.delete(id);
+  send(s, x.r);
+  s.end(x.body);
+}
 createServer(async (q, s) => {
   try {
     const app = q.headers['x-noospire-app'];
@@ -66,13 +88,27 @@ createServer(async (q, s) => {
     if (q.headers['x-noospire-ip']) headers.push(['cf-connecting-ip', String(q.headers['x-noospire-ip'])]);
     const url = new URL(BASE[app] + q.url);
     if (!url.pathname.startsWith('/api/')) { s.writeHead(404).end(); return; }
+    const owner = digest(/(?:^|;\s*)nd_session=([^;]+)/.exec(q.headers.cookie ?? '')?.[1]).toString('hex');
+    if (q.method === 'GET' && url.pathname.startsWith('/api/pending/')) {
+      const job = slow.get(url.pathname.slice('/api/pending/'.length));
+      if (!job || job.owner !== owner || job.app !== app) { s.writeHead(404, JSON_TYPE).end('{"error":{"code":"not_found","message":"Not found"}}'); return; }
+      await reply(s, job, url.pathname.slice('/api/pending/'.length));
+      return;
+    }
     // dispatchFetch, not getWorker().fetch: that one goes through Miniflare's own endpoint, which refuses browser requests (Origin).
-    const r = await mf.dispatchFetch(url, { method: q.method, headers, body: size ? Buffer.concat(chunks) : undefined, redirect: 'manual' });
-    const out = {};
-    for (const [k, v] of r.headers) if (!['transfer-encoding', 'content-length', 'content-encoding', 'connection', 'set-cookie'].includes(k)) out[k] = v;
-    const cookies = r.headers.getSetCookie();
-    if (cookies.length) out['set-cookie'] = cookies;
-    s.writeHead(r.status, out);
+    const answer = mf.dispatchFetch(url, { method: q.method, headers, body: size ? Buffer.concat(chunks) : undefined, redirect: 'manual' });
+    if (q.method === 'POST' && AI_PATH.test(url.pathname)) {
+      const id = randomUUID();
+      const job = { owner, app, done: answer.then(async (r) => ({ r, body: Buffer.from(await r.arrayBuffer()) })) };
+      job.done.catch(() => undefined);
+      track(job.done);
+      slow.set(id, job);
+      setTimeout(() => slow.delete(id), 10 * 60_000).unref();
+      await reply(s, job, id);
+      return;
+    }
+    const r = await answer;
+    send(s, r);
     if (r.body) for await (const c of r.body) s.write(c);
     s.end();
   } catch (e) { log('request failed:', why(e)); if (!s.headersSent) s.writeHead(500, { 'content-type': 'application/json' }); s.end('{"error":{"code":"internal","message":"Internal error"}}'); }
@@ -93,8 +129,6 @@ function backup() {
 }
 
 let stopping = false;
-const pending = new Set();
-const track = (p) => { const q = Promise.resolve(p).catch((e) => log('background work failed:', why(e))).finally(() => pending.delete(q)); pending.add(q); };
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => {
   if (stopping) return;
   stopping = true;

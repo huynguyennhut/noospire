@@ -136,7 +136,7 @@ describe('AI: explain a finding', () => {
     const req = calls[0];
     expect(req.url).toContain('/v1/messages');
     expect(req.body.model).toBe('claude-opus-5-5');
-    expect(req.body.output_config.effort).toBe('medium');
+    expect(req.body.output_config.effort).toBe('low');
     expect(req.body.output_config.format.type).toBe('json_schema');
     expect(req.body.fallbacks).toBe('default');
     expect(req.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
@@ -448,7 +448,7 @@ describe('AI: third-party gateway and switches', () => {
     expect(calls[0].url.startsWith(GATEWAY + '/')).toBe(true);
     expect(calls[1].body.fallbacks).toBeUndefined();
     expect(calls[1].headers['anthropic-beta'] ?? '').not.toContain('server-side-fallback');
-    expect(calls[1].body.output_config?.effort).toBe('medium');
+    expect(calls[1].body.output_config?.effort).toBe('low');
     expect((await E.DB.prepare('SELECT provider FROM ai_usage WHERE org_id = ?').bind(M.orgId).first<{ provider: string }>())!.provider).toBe('gateway');
 
     // Output that does not match the schema is dropped (ai_bad_output), even with valid citations.

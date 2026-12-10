@@ -245,7 +245,7 @@ export async function callClaude<T>(i: AiCallInput<T>): Promise<{ data: T; sourc
     apiKey: key.key,
     baseURL: key.baseURL, // explicit: BYO keys never follow an ambient base URL to the gateway
     maxRetries: 1,
-    timeout: 90_000,
+    timeout: 75_000, // a stuck gateway call usually answers on the retry
     // Late-bound so the Workers runtime fetch (and test mocks) are used.
     fetch: (input, init) => fetch(input, init),
   });
@@ -266,7 +266,7 @@ ${JSON.stringify(i.schema)}`;
     ...base,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: i.schema } },
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: i.schema } },
   };
 
   let msg: Anthropic.Beta.BetaMessage;
@@ -280,7 +280,7 @@ ${JSON.stringify(i.schema)}`;
       const keepEffort = !/effort/i.test(m);
       const keepFormat = !/output_config|json_schema|format/i.test(m);
       const oc: Anthropic.Beta.BetaOutputConfig = {};
-      if (keepEffort) oc.effort = 'medium';
+      if (keepEffort) oc.effort = 'low';
       if (keepFormat) oc.format = { type: 'json_schema', schema: i.schema };
       msg = await client.beta.messages.create({ ...base, ...(Object.keys(oc).length ? { output_config: oc } : {}) });
     }
