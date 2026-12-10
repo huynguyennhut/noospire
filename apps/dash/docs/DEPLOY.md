@@ -21,6 +21,10 @@ and a deploy there would overwrite them. Passkeys are bound to the host name, so
 The scanner runner calls the dash address. To recreate it, from the repository root:
 `NOOSPIRE_CONTROL_URL=https://dash.noospire.workers.dev docker compose -f runner/docker-compose.yml up -d --no-build --no-deps runner`
 
+The old addresses (`noospire-dash` and `noospire-admin` in the NoosGuard account) redirect here with a 308, from
+`wrangler.redirect-dash.jsonc` and `wrangler.redirect-admin.jsonc`. To change them, log wrangler in to the NoosGuard account.
+Before the redirect they ran versions `b1acca3b-60ee-4637-be6e-64b609da8b2e` (dash) and `be3c23a9-2325-4b6e-b823-977a30af70c8` (admin).
+
 Everything below is history from when NoosPire shared the NoosGuard account. Its addresses, names and steps are out of date.
 
 ## Targets (decided by the owner, 2026-12-08)
