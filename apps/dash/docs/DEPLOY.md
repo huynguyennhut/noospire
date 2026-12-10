@@ -4,6 +4,25 @@
 > with the Cloudflare account and environment confirmed. Agents prepare changes and these
 > steps; they do not run `wrangler deploy`, remote migrations or DNS/account changes.
 
+## Current deployment (2026-12-11)
+
+| App | Config | Worker | URL |
+| --- | --- | --- | --- |
+| Tenant app | `wrangler.proxy-dash.jsonc` | `dash` | https://dash.noospire.workers.dev |
+| Admin plane | `wrangler.proxy-admin.jsonc` | `admin` | https://admin.noospire.workers.dev |
+
+These run in NoosPire's own Cloudflare account (subdomain `noospire`), pinned by `account_id` in both configs. The API and
+data are on the owner's machine: see [APP_HOST.md](APP_HOST.md). Deploy with `npm run deploy:production` and
+`npm run deploy:admin:production`; each Worker needs the secret `ORIGIN_KEY` (same value as in `~/.config/noospire/app.env`).
+
+**Never remove `account_id`.** The NoosGuard account (subdomain `noosguard`) has its own Workers named `dash` and `admin`,
+and a deploy there would overwrite them. Passkeys are bound to the host name, so ones made on the old host do not work here.
+
+The scanner runner calls the dash address. To recreate it, from the repository root:
+`NOOSPIRE_CONTROL_URL=https://dash.noospire.workers.dev docker compose -f runner/docker-compose.yml up -d --no-build --no-deps runner`
+
+Everything below is history from when NoosPire shared the NoosGuard account. Its addresses, names and steps are out of date.
+
 ## Targets (decided by the owner, 2026-12-08)
 The logged-in Cloudflare account's workers.dev subdomain is **`noosguard`**. It already runs
 NoosGuard Workers named **`dash`** and **`admin`** — **never deploy Noospire under the names

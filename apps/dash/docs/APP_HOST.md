@@ -4,6 +4,8 @@ Since 2026-12-10 the API, cron, database and Telegram bot run in Docker here (pr
 plan's daily read limit stopped production. Cloudflare serves the web files and forwards `/api/*` through Tailscale Funnel
 with a shared key (`ORIGIN_KEY`); anything without the key gets 404.
 
+Addresses: https://dash.noospire.workers.dev and https://admin.noospire.workers.dev, in NoosPire's own Cloudflare account.
+
 | | |
 | --- | --- |
 | Status / log | `docker compose -f app-host/compose.yml ps` · `docker logs -f noospire-app-app-1` |
@@ -22,6 +24,7 @@ reserved addresses; port 8790 is published on 127.0.0.1 only.
 
 ## Going back to Cloudflare
 
+This needs the NoosGuard account, which holds the D1 database, or a new D1 in NoosPire's account.
 Stop the app container, load its database into D1 (the copy there stopped on 2026-12-10 at 12:50 UTC), then
 `npx wrangler deploy --env production` and the same with `-c wrangler.admin.jsonc`.
 

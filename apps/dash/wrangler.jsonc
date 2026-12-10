@@ -25,11 +25,11 @@
       "triggers": { "crons": ["*/15 * * * *", "* * * * *"] }
     },
     "production": {
-      // SAFETY: this Cloudflare account (subdomain "noosguard") also runs NoosGuard Workers named "dash" and
-      // "admin". Never use those names here: a deploy would overwrite NoosGuard.
+      // Not deployed while NoosPire runs on the owner's machine (docs/APP_HOST.md); app-host/host.mjs reads these vars.
+      // SAFETY: this name and D1 belong to the NoosGuard account. Never use "dash" or "admin" there: that overwrites NoosGuard.
       "name": "noospire-dash",
       "workers_dev": true,
-      "vars": { "APP_ENV": "production", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://noospire-dash.noosguard.workers.dev", "ADMIN_URL": "https://noospire-admin.noosguard.workers.dev", "MAIL_PROVIDER": "outbox", "ALLOW_SIGNUP": "true", "INTEL_FEEDS": "true", "TELEGRAM_BOT_USERNAME": "noospirebot" },
+      "vars": { "APP_ENV": "production", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://dash.noospire.workers.dev", "ADMIN_URL": "https://admin.noospire.workers.dev", "MAIL_PROVIDER": "outbox", "ALLOW_SIGNUP": "true", "INTEL_FEEDS": "true", "TELEGRAM_BOT_USERNAME": "noospirebot" },
       "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-prod", "database_id": "cccf0b55-8d35-45db-bfac-834e2faac188", "migrations_dir": "migrations" }],
       "triggers": { "crons": ["*/15 * * * *", "* * * * *"] }
     }

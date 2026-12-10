@@ -1,7 +1,9 @@
-// Cloudflare side while NoosPire runs on the owner's machine (docs/APP_HOST.md). Never name a Worker "dash" or "admin".
+// Cloudflare side while NoosPire runs on the owner's machine (docs/APP_HOST.md): https://admin.noospire.workers.dev
+// account_id pins the NoosPire account. Never remove it: the NoosGuard account has its own Workers named "dash" and "admin".
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "noospire-admin",
+  "name": "admin",
+  "account_id": "30fc5170d11e03268ab971fe753f7b69",
   "main": "app-host/proxy.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
