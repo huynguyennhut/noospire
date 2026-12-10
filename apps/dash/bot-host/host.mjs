@@ -29,17 +29,18 @@ function ownSignals() {
 }
 
 async function connect() {
+  ownSignals();
   await proxy?.dispose().catch(() => undefined);
   proxy = await getPlatformProxy({ configPath: join(here, 'wrangler.jsonc'), persist: false });
   env = { ...prod.vars, DB: proxy.env.DB };
   for (const k of SECRETS) if (process.env[k]) env[k] = process.env[k];
   ownSignals();
-  await env.DB.prepare('SELECT 1').first();
+  await env.DB.prepare('SELECT key FROM platform_settings LIMIT 1').first();
 }
 /** The remote database session can expire; every batch of updates starts from one that answers. */
 let connecting = null;
 async function ready() {
-  try { await env.DB.prepare('SELECT 1').first(); }
+  try { await env.DB.prepare('SELECT key FROM platform_settings LIMIT 1').first(); }
   catch (e) {
     log('database session lost, reconnecting:', why(e));
     connecting ??= connect().finally(() => { connecting = null; });
@@ -76,6 +77,7 @@ async function shutdown(reason, code) {
   if (stopping) return;
   stopping = true;
   log('stopping:', reason);
+  if (!env) process.exit(code);
   await Promise.race([Promise.allSettled([...pending]), sleep(20_000)]);
   // Also when the database is the problem: the webhook only needs Telegram.
   const token = await botToken(env).catch(() => null) ?? process.env.TELEGRAM_BOT_TOKEN;
@@ -86,9 +88,13 @@ async function shutdown(reason, code) {
 }
 process.on('unhandledRejection', (e) => log('unhandled:', why(e)));
 
-await connect();
-await hostBeat(env);
-let token = await botToken(env);
+// When the database does not answer (D1's daily limit, an outage), wait here instead of crash-looping:
+// Telegram keeps the messages for 24 hours and they are handled once it is back.
+let token;
+for (let wait = 30_000; !stopping; wait = Math.min(wait * 2, 300_000)) {
+  try { await connect(); await hostBeat(env); token = await botToken(env); break; }
+  catch (e) { log(`database not ready, next try in ${wait / 1000} s:`, why(e)); await sleep(wait); }
+}
 await tg(token, 'deleteWebhook', { drop_pending_updates: false });
 log('bot host ready, polling');
 

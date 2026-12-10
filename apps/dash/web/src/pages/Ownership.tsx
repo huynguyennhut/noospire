@@ -231,7 +231,7 @@ export function OwnershipPanel({ asset, onChanged }: { asset: OwnershipAssetInfo
             </div>
           )}
         </Loadable>
-        {asset.type !== 'SUBDOMAIN' && !asset.archived_at ? <ManualRequest assetId={asset.id} verified={asset.verification_status === 'VERIFIED'} canManage={can('ownership.manage')} /> : null}
+        {!asset.archived_at ? <ManualRequest assetId={asset.id} verified={asset.verification_status === 'VERIFIED'} canManage={can('ownership.manage')} /> : null}
       </div>
     </Frame>
   );
@@ -253,6 +253,23 @@ const MR = {
     PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled', decision: 'Response',
   },
 };
+/** One click: ask NoosPire to verify this asset. A NoosPire admin reviews it; nothing is scanned before that. */
+export const canAskVerify = (type: string, status?: string) => ['DOMAIN', 'SUBDOMAIN', 'WEB', 'API'].includes(type) && status !== 'VERIFIED' && status !== 'INHERITED';
+export function AskVerifyButton({ assetId, pending, onSent }: { assetId: string; pending: boolean; onSent: () => void }) {
+  const { lang, errorText } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const en = lang === 'en';
+  if (pending) return <Pill tone="wait">{en ? 'Waiting for NoosPire' : 'Chờ NoosPire duyệt'}</Pill>;
+  const send = async () => {
+    setBusy(true);
+    try { await api(`/orgs/${org.orgId}/ownership/manual-requests`, { body: { asset_id: assetId } }); toast(en ? 'Sent to the NoosPire admin' : 'Đã gửi tới admin NoosPire'); onSent(); }
+    catch (ex) { toast(errorText(ex), 'bad'); } finally { setBusy(false); }
+  };
+  return <Button size="sm" icon="shield" busy={busy} onClick={(e) => { e.stopPropagation(); void send(); }}>{en ? 'Verify via NoosPire' : 'Nhờ NoosPire xác minh'}</Button>;
+}
+
 const MR_TONE: Record<string, Tone> = { PENDING: 'wait', APPROVED: 'ok', REJECTED: 'bad', CANCELLED: 'neutral' };
 
 function ManualRequest({ assetId, verified, canManage }: { assetId: string; verified: boolean; canManage: boolean }) {

@@ -24,6 +24,7 @@ import { botToken } from './telegram/token';
 import { redact } from './redact';
 import { localParts } from './notify';
 import { nextRunAt } from './monitors';
+import { batchTiming, duration } from './batch-timing';
 
 export const INTERVALS = [3, 6, 12, 24, 168] as const;
 export type IntervalHours = typeof INTERVALS[number];
@@ -237,6 +238,9 @@ export async function batchText(db: D1Database, r: BatchRow, lang: 'vi' | 'en'):
     `${'▰'.repeat(pct)}${'▱'.repeat(10 - pct)} ${done + v.refused}/${v.total}`,
     `📡 ${esc(t('Đã đưa vào hàng đợi', 'Queued'))}: ${v.queued} · ⏳ ${esc(t('Chờ', 'Waiting'))}: ${v.pending}${v.refused ? ` · ⚠️ ${esc(t('Bỏ qua', 'Skipped'))}: ${v.refused}` : ''}`,
   ];
+  const time = await batchTiming(db, r);
+  lines.push(terminal ? `⏱ ${esc(t('Tổng thời gian', 'Total time'))}: ${b(duration(time.elapsed_ms, lang))}`
+    : `⏱ ${esc(t('Đã chạy', 'Elapsed'))}: ${esc(duration(time.elapsed_ms, lang))}${time.eta_ms !== null ? ` · ${esc(t('còn khoảng', 'about'))} ${esc(duration(time.eta_ms, lang))}${lang === 'en' ? ' left' : ''}` : ''}`);
   for (const [status, n] of Object.entries(res.runs)) lines.push(`• ${esc(status)}: ${n}`);
   for (const [code, n] of Object.entries(res.refused)) lines.push(`   • ${esc(lang === 'en' ? code : CODE_VI[code] ?? code)}: ${n}`);
   if (terminal) {
@@ -445,7 +449,7 @@ export async function runAutomationTick(env: Env, at = new Date()): Promise<Reco
     if (status === 'STARTED') out.started++; else out.skipped++;
     await db.prepare('UPDATE org_automation SET deep_last_status = ?, deep_last_batch_id = ? WHERE org_id = ?').bind(status, batchId, a.org_id).run();
   }
-  out.news_sent = await runNewsCheck(env, at);
+  if (at.getUTCMinutes() % 10 === 0) out.news_sent = await runNewsCheck(env, at);
   return out;
 }
 

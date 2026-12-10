@@ -174,7 +174,7 @@ r.delete('/:id', async (c) => {
    requests never grant scan capability by themselves. One pending request per asset. */
 const ManualBody = z.object({
   asset_id: z.string().min(1).max(64),
-  reference: z.string().trim().min(3).max(300),
+  reference: z.string().trim().min(3).max(300).default('Yêu cầu xác minh qua NoosPire'),
   note: z.string().trim().max(1000).optional(),
   contact: z.string().trim().max(200).optional(),
 }).strict();
@@ -200,7 +200,7 @@ r.post('/manual-requests', async (c) => {
   const a = await db.prepare(`SELECT id, type, identifier, name, archived_at, verification_status FROM assets WHERE id = ? AND org_id = ?`)
     .bind(b.asset_id, org.orgId).first<{ id: string; type: string; identifier: string; name: string; archived_at: string | null; verification_status: string }>();
   if (!a || a.archived_at) throw notFound();
-  if (!['DOMAIN', 'WEB', 'API'].includes(a.type)) throw new HttpError(422, 'unsupported_asset_type', 'Manual verification covers DOMAIN, WEB or API assets');
+  if (!['DOMAIN', 'SUBDOMAIN', 'WEB', 'API'].includes(a.type)) throw new HttpError(422, 'unsupported_asset_type', 'Manual verification covers DOMAIN, SUBDOMAIN, WEB or API assets');
   let host: string;
   try { host = assertPublicHostname(assetHostname(a.type, a.identifier) ?? ''); }
   catch { throw new HttpError(422, 'unverifiable_host', 'The asset identifier is not a public hostname'); }

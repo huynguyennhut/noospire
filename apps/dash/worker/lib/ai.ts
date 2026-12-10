@@ -95,17 +95,17 @@ export async function setOrgKey(env: Env, orgId: string, userId: string, apiKey:
     .bind(orgId, ct, apiKey.slice(-4), userId, t, t).run();
 }
 
-export interface ResolvedKey { key: string; source: KeySource; provider: Provider; baseURL: string }
+export interface ResolvedKey { key: string; model: string; source: KeySource; provider: Provider; baseURL: string }
 
 /** Where a call would go, without decrypting anything. null = AI not configured for this org. */
-export function routeFor(env: Env, row: SettingsRow | null): { source: KeySource; provider: Provider; baseURL: string } | null {
+export function routeFor(env: Env, row: SettingsRow | null): { source: KeySource; provider: Provider; baseURL: string; model: string } | null {
   const gw = gatewayBaseURL(env);
   if (row?.key_ciphertext) {
     const viaGateway = row.byo_use_gateway === 1 && typeof gw === 'string';
-    return { source: 'ORG', provider: viaGateway ? 'gateway' : 'anthropic', baseURL: viaGateway ? gw : OFFICIAL_BASE_URL };
+    return { source: 'ORG', provider: viaGateway ? 'gateway' : 'anthropic', baseURL: viaGateway ? gw : OFFICIAL_BASE_URL, model: AI_MODEL };
   }
   if (!env.ANTHROPIC_API_KEY?.trim() || gw === 'invalid') return null; // an invalid gateway URL = not configured
-  return { source: 'PLATFORM', provider: gw ? 'gateway' : 'anthropic', baseURL: gw ?? OFFICIAL_BASE_URL };
+  return { source: 'PLATFORM', provider: gw ? 'gateway' : 'anthropic', baseURL: gw ?? OFFICIAL_BASE_URL, model: env.AI_MODEL?.trim() || AI_MODEL };
 }
 
 /** Org BYO key first, else the platform secret. null = AI not configured for this org. */
@@ -123,6 +123,11 @@ export async function resolveKey(env0: Env, orgId: string): Promise<ResolvedKey 
     }
   }
   return { ...route, key: env.ANTHROPIC_API_KEY!.trim() };
+}
+
+/** The model this org's calls use now (shown to people and part of the cache key). */
+export async function modelFor(env: Env, orgId: string): Promise<string> {
+  return routeFor(await effectiveEnv(env), await readAiSettings(env.DB, orgId))?.model ?? AI_MODEL;
 }
 
 export async function hasAiKey(env: Env, orgId: string): Promise<KeySource | null> {
@@ -184,14 +189,14 @@ export async function assertCanCall(db: D1Database, org: OrgContext, userId: str
   }
 }
 
-interface UsageRecord { org: OrgContext; userId: string; feature: AiFeature; source: KeySource; provider: Provider; usage?: Anthropic.Beta.BetaUsage | null; outcome: string }
+interface UsageRecord { org: OrgContext; userId: string; feature: AiFeature; model: string; source: KeySource; provider: Provider; usage?: Anthropic.Beta.BetaUsage | null; outcome: string }
 
 export async function recordUsage(db: D1Database, r: UsageRecord): Promise<void> {
   const u = r.usage;
   const tokens = [u?.input_tokens ?? 0, u?.output_tokens ?? 0, u?.cache_read_input_tokens ?? 0, u?.cache_creation_input_tokens ?? 0];
   await db.prepare(`INSERT INTO ai_usage (id, org_id, user_id, feature, model, key_source, provider, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, outcome, created_at)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(newId('aiu'), r.org.orgId, r.userId, r.feature, AI_MODEL, r.source, r.provider, ...tokens, r.outcome, now()).run();
+    .bind(newId('aiu'), r.org.orgId, r.userId, r.feature, r.model, r.source, r.provider, ...tokens, r.outcome, now()).run();
   // Crossing the budget with this call: notify once per month (dedupe key in emitEvent).
   const total = tokens.reduce((a, b) => a + b, 0);
   if (total > 0) {
@@ -243,14 +248,14 @@ export async function callClaude<T>(i: AiCallInput<T>): Promise<{ data: T; sourc
     fetch: (input, init) => fetch(input, init),
   });
   const record = (outcome: string, usage?: Anthropic.Beta.BetaUsage | null) =>
-    recordUsage(i.env.DB, { org: i.org, userId: i.userId, feature: i.feature, source: key.source, provider: key.provider, usage, outcome });
+    recordUsage(i.env.DB, { org: i.org, userId: i.userId, feature: i.feature, model: key.model, source: key.source, provider: key.provider, usage, outcome });
 
   const user = `${i.user}
 
 Respond with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:
 ${JSON.stringify(i.schema)}`;
   const base = {
-    model: AI_MODEL,
+    model: key.model,
     max_tokens: MAX_OUTPUT_TOKENS,
     system: [{ type: 'text' as const, text: i.system, cache_control: { type: 'ephemeral' as const } }],
     messages: [{ role: 'user' as const, content: user }],

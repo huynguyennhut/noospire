@@ -135,3 +135,9 @@ Deviations and decisions:
 ## Changelog
 - v0 (2026-12-08): proposal.
 - v1 (2026-12-09): implemented as above (S4).
+
+## Method v1.1 (2026-12-10)
+
+- An asset counts as assessed when its own host was assessed through another in-scope asset on the same host.
+- API is assessed by `zap_baseline` and `nuclei_safe`; their findings on an API asset count in API, not Web application.
+- Web application no longer applies to API assets. Scores from v1 and v1.1 are not directly comparable.

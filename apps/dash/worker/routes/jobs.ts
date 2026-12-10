@@ -1,4 +1,6 @@
 // OWNER: ingest agent (round 1), tenant agent (round 2: job_runs heartbeat). Cron entry: source lateness, exception expiry, digests, retention.
+import { liveTick } from '../lib/live';
+import { newsTick } from '../lib/news';
 import { pumpBatches, runAutomationTick } from '../lib/automation';
 import { deleteReports } from '../lib/report-store';
 import type { Env } from '../lib/types';
@@ -151,6 +153,8 @@ export async function runScheduled(env: Env, when: Date, cron?: string): Promise
     out.tg_ephemeral = await purgeEphemeral(env).catch((e) => ({ error: redact(String(e), 200) }));
     if (env.APP_ENV === 'production') out.bot_host = await hostFailover(env).catch(() => ({ error: 'bot_host' }));
     out.status_cards = await statusCardsTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.live = await liveTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.news = await newsTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
     out.automation = await runAutomationTick(env, when).catch((e) => ({ error: redact(String(e), 200) })); // 0015
     return out;
   }

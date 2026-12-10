@@ -6,7 +6,7 @@ import { bi } from './types';
 export const manifest: EngineManifest = {
   id: 'ct_discovery',
   name: 'Certificate Transparency discovery',
-  version: '1.0.0',
+  version: '1.1.0',
   category: 'DISCOVERY',
   tier: 'L0',
   execution: 'WORKER',
@@ -19,7 +19,7 @@ export const manifest: EngineManifest = {
   input_schema: { type: 'object', required: ['host'], properties: { host: { type: 'string' } } },
   output_schema: 'noospire.engine-result/v1',
   timeout_s: 60,
-  rate_limit: { rps: 1, max_requests: 3 },
+  rate_limit: { rps: 1, max_requests: 4 },
   concurrency: { per_org: 1, global: 4 },
   health: { probe: 'builtin' },
   docs: {
@@ -32,12 +32,23 @@ export const manifest: EngineManifest = {
 
 const NAME_RE = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
 
+interface SpotterRow { dns_names?: string[] }
+/** Certificate names from crt.sh, or Cert Spotter (same public CT logs) when crt.sh does not answer; it is often overloaded. */
+async function ctRows(domain: string, ctx: EngineContext): Promise<{ name_value?: string }[]> {
+  try {
+    const r = await ctx.fetch(`https://crt.sh/?q=${encodeURIComponent(`%.${domain}`)}&output=json`, { maxBytes: 2 * 1024 * 1024, timeoutMs: 20_000, maxRedirects: 0 });
+    if (r.status !== 200) throw new Error(`crtsh_http_${r.status}`);
+    try { return JSON.parse(r.body) as { name_value?: string }[]; } catch { throw new Error('crtsh_bad_json'); }
+  } catch {
+    const r = await ctx.fetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`, { maxBytes: 2 * 1024 * 1024, timeoutMs: 20_000, maxRedirects: 0 });
+    if (r.status !== 200) throw new Error(`ct_unavailable_${r.status}`);
+    return (JSON.parse(r.body) as SpotterRow[]).map((x) => ({ name_value: (x.dns_names ?? []).join('\n') }));
+  }
+}
+
 /** Unique hostnames under `domain` seen in CT (wildcards stripped, names outside the domain ignored), capped. */
 export async function ctNames(domain: string, ctx: EngineContext, cap = 500): Promise<string[]> {
-  const r = await ctx.fetch(`https://crt.sh/?q=${encodeURIComponent(`%.${domain}`)}&output=json`, { maxBytes: 2 * 1024 * 1024, timeoutMs: 30_000, maxRedirects: 0 });
-  if (r.status !== 200) throw new Error(`crtsh_http_${r.status}`);
-  let rows: { name_value?: string }[] = [];
-  try { rows = JSON.parse(r.body) as { name_value?: string }[]; } catch { if (!r.truncated) throw new Error('crtsh_bad_json'); }
+  const rows = await ctRows(domain, ctx);
   const out = new Set<string>();
   for (const row of Array.isArray(rows) ? rows : []) {
     for (const raw of String(row.name_value ?? '').split(/\s+/)) {
@@ -66,7 +77,7 @@ export async function run(input: EngineInput, ctx: EngineContext): Promise<Engin
       'These names have had public certificates issued. Untracked assets are often forgotten and left unpatched.'),
     recommendation: bi('Chạy Khám phá tài sản để thêm các tên này vào danh sách chờ duyệt, rồi chọn tên nào thuộc phạm vi đánh giá.',
       'Run asset discovery to add these names for approval, then choose which ones are in assessment scope.'),
-    evidence: [{ kind: 'TEXT' as const, data: { source: 'crt.sh', total_seen: names.length, unlisted: unknown.slice(0, 100) } }],
+    evidence: [{ kind: 'TEXT' as const, data: { source: 'Certificate Transparency', total_seen: names.length, unlisted: unknown.slice(0, 100) } }],
   }] : [];
   return { status: 'SUCCEEDED', summary: { requests: ctx.requests(), duration_ms: Date.now() - started, seen: names.length, unlisted: unknown.length, covered_rules: ['ct_unlisted_hosts'] }, findings };
 }

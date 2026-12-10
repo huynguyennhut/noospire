@@ -47,18 +47,18 @@ async function setup(label: string) {
 const runner = async (at: string) => { await E.DB.prepare(`DELETE FROM runners`).run(); await E.DB.prepare(`INSERT INTO runners (id, name, token_hash, token_prefix, last_heartbeat_at, created_at) VALUES (?, 'r', ?, 'x', ?, ?)`).bind(uid('rnr'), uid('th'), at, at).run(); };
 
 describe('status card', () => {
-  it('is sent and pinned once, then edited silently; a deleted card is replaced', async () => {
+  it('is sent once and not pinned while idle, then edited silently; a deleted card is replaced', async () => {
     const { to } = await setup('card');
     await runner(new Date().toISOString());
-    await statusCardsTick(runtime);
+    await statusCardsTick(runtime, new Date(), { always: true });
     expect(to('sendMessage')).toHaveLength(1);
     expect(to('sendMessage')[0].body.text).toContain('NoosPire đang chạy');
-    expect(to('pinChatMessage')[0].body).toMatchObject({ message_id: 901, disable_notification: true });
-    for (let i = 0; i < 5; i++) await statusCardsTick(runtime);
+    expect(to('pinChatMessage')).toHaveLength(0);
+    for (let i = 0; i < 5; i++) await statusCardsTick(runtime, new Date(), { always: true });
     expect(to('sendMessage')).toHaveLength(1);
     expect(to('editMessageText')).toHaveLength(5);
     failEdit = true;
-    await statusCardsTick(runtime);
+    await statusCardsTick(runtime, new Date(), { always: true });
     expect(to('sendMessage')).toHaveLength(2);
   });
 
@@ -67,24 +67,44 @@ describe('status card', () => {
     await runner(new Date().toISOString());
     const old = await seedFinding(fx, { severity: 'HIGH', title: 'Old one' });
     await E.DB.prepare('UPDATE findings SET created_at = ? WHERE id = ?').bind('2020-01-01T00:00:00.000Z', old).run();
-    await statusCardsTick(runtime, new Date(Date.now() - 60_000));
+    await statusCardsTick(runtime, new Date(Date.now() - 60_000), { always: true });
     const n = to('sendMessage').length;
     await seedFinding(fx, { severity: 'MEDIUM', title: 'Minor one' });
     await seedFinding(fx, { severity: 'CRITICAL', title: 'Synthetic serious one' });
-    await statusCardsTick(runtime);
-    await statusCardsTick(runtime);
+    await statusCardsTick(runtime, new Date(), { always: true });
+    await statusCardsTick(runtime, new Date(), { always: true });
     const msgs = to('sendMessage').slice(n).map((x) => x.body.text as string);
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toContain('Synthetic serious one');
     expect(msgs[0]).not.toMatch(/Minor one|Old one/);
   });
 
+  it('is pinned while a scan runs with its ETA; the end unpins it and is announced once with the total time', async () => {
+    const { fx, mc, to } = await setup('pin');
+    await runner(new Date().toISOString());
+    await statusCardsTick(runtime, new Date(), { always: true });
+    const n = to('sendMessage').length;
+    await E.DB.prepare(`INSERT INTO scan_batches (id, org_id, created_by, source, profile_id, pending, items, total, status, created_at, updated_at) VALUES (?,?,?, 'MANUAL','ADVANCED','[]','[]',1,'RUNNING',?,?)`)
+      .bind('bat_pin', fx.orgId, mc.user.id, new Date(Date.now() - 125 * 60_000).toISOString(), new Date().toISOString()).run();
+    await statusCardsTick(runtime, new Date(), { always: true }); await statusCardsTick(runtime, new Date(), { always: true });
+    expect(to('pinChatMessage')).toHaveLength(1);
+    expect(to('editMessageText').at(-1)!.body.text).toContain('Đã chạy 2 giờ 5 phút');
+    expect(to('unpinChatMessage')).toHaveLength(0);
+    await E.DB.prepare(`UPDATE scan_batches SET status = 'DONE', finished_at = ? WHERE id = 'bat_pin'`).bind(new Date().toISOString()).run();
+    await statusCardsTick(runtime, new Date(), { always: true }); await statusCardsTick(runtime, new Date(), { always: true });
+    expect(to('unpinChatMessage')).toHaveLength(1);
+    const msgs = to('sendMessage').slice(n).map((x) => x.body.text as string);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toContain('Đã quét xong');
+    expect(msgs[0]).toContain('2 giờ 5 phút');
+  });
+
   it('reports a scanner outage once, after it has lasted', async () => {
     const { to } = await setup('infra');
     await runner(new Date().toISOString());
-    await statusCardsTick(runtime);
+    await statusCardsTick(runtime, new Date(), { always: true });
     await runner(new Date(Date.now() - 3600_000).toISOString());
-    for (let i = 0; i < INFRA_BAD_TICKS + 5; i++) await statusCardsTick(runtime);
+    for (let i = 0; i < INFRA_BAD_TICKS + 5; i++) await statusCardsTick(runtime, new Date(), { always: true });
     expect(to('sendMessage').filter((x) => /Máy quét mất kết nối/.test(x.body.text))).toHaveLength(1);
     expect(to('editMessageText').at(-1)!.body.text).toContain('mất kết nối');
   });

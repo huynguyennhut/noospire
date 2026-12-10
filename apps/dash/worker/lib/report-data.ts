@@ -106,11 +106,15 @@ function sourceScope(org: OrgContext, f: ReportFilters): Frag {
   return { sql: conds.join(' AND '), binds };
 }
 
-const ASSET_HAS_NO_DATA = `NOT EXISTS (SELECT 1 FROM findings fx WHERE fx.org_id = a.org_id AND fx.asset_id = a.id)
-  AND NOT EXISTS (SELECT 1 FROM imports i, json_each(i.asset_ids) j
-                   WHERE i.org_id = a.org_id AND i.status = 'SUCCEEDED' AND j.value = a.id)
+// Sub-selects that run once per query, not once per asset (that read 70,000 rows a time). The org id is from the session.
+const noData = (orgId: string) => {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw badRequest('Invalid organization');
+  return `NOT EXISTS (SELECT 1 FROM findings fx WHERE fx.org_id = a.org_id AND fx.asset_id = a.id)
+  AND a.id NOT IN (SELECT j.value FROM imports i, json_each(i.asset_ids) j
+                   WHERE i.org_id = '${orgId}' AND i.status = 'SUCCEEDED' AND j.value IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM scan_runs sr JOIN scan_jobs sj ON sj.run_id = sr.id AND sj.org_id = sr.org_id
                   WHERE sr.org_id = a.org_id AND sr.asset_id = a.id AND sj.status = 'SUCCEEDED')`;
+};
 
 /* ---------------- Source freshness ---------------- */
 
@@ -160,7 +164,7 @@ export async function computeOverview(db: D1Database, org: OrgContext, f: Report
                    AND ${fs.sql}
                  GROUP BY day`)
       .bind(org.orgId, period.from, period.to, ...fs.binds).all<{ day: string; n_new: number; n_res: number }>(),
-    db.prepare(`SELECT COUNT(*) AS n FROM assets a WHERE ${as.sql} AND ${ASSET_HAS_NO_DATA}`)
+    db.prepare(`SELECT COUNT(*) AS n FROM assets a WHERE ${as.sql} AND ${noData(org.orgId)}`)
       .bind(...as.binds).first<{ n: number }>(),
     loadSources(db, org, f, nowIso),
   ]);
@@ -292,7 +296,7 @@ export async function gatherReportData(
       : Promise.resolve(null),
     db.prepare(`SELECT a.name, a.identifier, a.type, a.environment, p.name AS project_name
                   FROM assets a JOIN projects p ON p.id = a.project_id AND p.org_id = a.org_id
-                 WHERE ${as.sql} AND a.scope_status <> 'PENDING_APPROVAL' AND ${ASSET_HAS_NO_DATA} ORDER BY p.name, a.name LIMIT 500`)
+                 WHERE ${as.sql} AND a.scope_status <> 'PENDING_APPROVAL' AND ${noData(org.orgId)} ORDER BY p.name, a.name LIMIT 500`)
       .bind(...as.binds).all<NotAssessedAsset>(),
     db.prepare(`SELECT ${FINDING_COLS} ${FINDING_JOINS} WHERE ${fs.sql} AND f.status IN ${OPEN_SQL} LIMIT ${MAX_TECH_ROWS}`)
       .bind(...fs.binds).all<FindingRow>(),

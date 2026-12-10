@@ -17,7 +17,7 @@ import type { AppEnv, Ctx } from '../lib/types';
 import { HttpError, parseWith, readJsonBody } from '../lib/errors';
 import { can, requirePerm } from '../lib/rbac';
 import { audit } from '../lib/audit';
-import { AI_MODEL, AI_RATE_LIMIT, aiEnabledFlags, assertAiAvailable, gatewayBaseURL, maskedKey, monthUsage, parseLocale, platformProvider, readAiSettings, routeFor, setAiFlags, setOrgKey } from '../lib/ai';
+import { AI_MODEL, modelFor, AI_RATE_LIMIT, aiEnabledFlags, assertAiAvailable, gatewayBaseURL, maskedKey, monthUsage, parseLocale, platformProvider, readAiSettings, routeFor, setAiFlags, setOrgKey } from '../lib/ai';
 import { askPosture, explainFinding, getCachedExplanation, getCachedRunSummary, summarizeRun } from '../lib/ai-features';
 import { sha256Hex } from '../lib/util';
 
@@ -30,11 +30,11 @@ async function audited<T extends { cached?: boolean }>(c: Ctx, action: 'ai.expla
   meta: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
   try {
     const out = await fn();
-    await audit(c.env.DB, { ...actorOf(c), action, objectType, objectId, meta: { ...meta, outcome: out.cached ? 'cached' : 'ok', model: AI_MODEL } });
+    await audit(c.env.DB, { ...actorOf(c), action, objectType, objectId, meta: { ...meta, outcome: out.cached ? 'cached' : 'ok', model: await modelFor(c.env, c.get('org').orgId) } });
     return out;
   } catch (e) {
     if (e instanceof HttpError && e.status !== 404) {
-      await audit(c.env.DB, { ...actorOf(c), action, objectType, objectId, meta: { ...meta, outcome: e.code, model: AI_MODEL } });
+      await audit(c.env.DB, { ...actorOf(c), action, objectType, objectId, meta: { ...meta, outcome: e.code, model: await modelFor(c.env, c.get('org').orgId) } });
     }
     throw e;
   }
@@ -61,7 +61,7 @@ r.get('/status', async (c) => {
     org_key: can(org, 'org.manage') ? masked : { set: masked.set, hint: null, set_at: null },
     can_use: can(org, 'ai.use'),
     can_manage_key: can(org, 'org.manage'),
-    model: AI_MODEL,
+    model: route?.model ?? AI_MODEL,
     rate_limit: { calls: AI_RATE_LIMIT.calls, window_minutes: AI_RATE_LIMIT.windowMinutes },
     usage,
   });

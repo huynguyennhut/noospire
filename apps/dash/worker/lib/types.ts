@@ -32,6 +32,8 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   /** AI (S6): optional https base URL of an Anthropic-compatible gateway for the PLATFORM key (secret/var). */
   ANTHROPIC_BASE_URL?: string;
+  /** Model name for the PLATFORM key (platform setting; gateways use their own names). */
+  AI_MODEL?: string;
   /** Additive (orchestrator): 'true' routes Worker engines' DNS + HTTP to a local mock. Honoured ONLY when APP_ENV=demo. */
   ENGINE_TEST_MOCK?: string;
   /** Base URL of the local engine mock (default http://127.0.0.1:8899). Demo only. */

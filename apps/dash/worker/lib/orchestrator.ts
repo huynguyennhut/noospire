@@ -464,7 +464,7 @@ export async function runWorkerJobs(env: Env, budgetMs: number, onProgress?: (ru
       result = { status: 'FAILED', summary: { error: 'engine_or_input_missing', retryable: false }, findings: [] };
     } else {
       const deadline = Math.min(Date.now() + Math.min(eng.manifest.timeout_s, WORKER_LEASE_S - 10) * 1000, end);
-      const ctx = buildContext(env, input, { deadline, extraAllowHosts: job.engine_id === 'ct_discovery' ? ['crt.sh'] : [] });
+      const ctx = buildContext(env, input, { deadline, extraAllowHosts: job.engine_id === 'ct_discovery' ? ['crt.sh', 'api.certspotter.com'] : [] });
       try {
         result = await eng.run(input, ctx);
       } catch (e) {

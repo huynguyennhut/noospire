@@ -7,7 +7,7 @@ import { HttpError, notFound } from './errors';
 import { projectFilter, requireProject } from './rbac';
 import { redact, redactValue } from './redact';
 import { id as newId, now, parseJson, sha256Hex } from './util';
-import { AI_MODEL, SYSTEM_RULES, callClaude, citationsValid, makesSecureClaim, type AiLocale } from './ai';
+import { modelFor, SYSTEM_RULES, callClaude, citationsValid, makesSecureClaim, type AiLocale } from './ai';
 
 const LANG: Record<AiLocale, string> = { vi: 'Vietnamese (tiếng Việt)', en: 'English' };
 const r = (s: string | null | undefined, n: number) => redact(s ?? null, n);
@@ -23,7 +23,7 @@ async function cacheGet(c: Ctx, kind: 'EXPLAIN' | 'RUN_SUMMARY', objectId: strin
   const sql = `SELECT id, answer, cited, meta, model, locale, created_at, input_hash FROM ai_cache
                 WHERE org_id = ? AND kind = ? AND object_id = ? AND locale = ? AND model = ? ${hash ? 'AND input_hash = ?' : ''}
                 ORDER BY created_at DESC LIMIT 1`;
-  const binds: unknown[] = [org.orgId, kind, objectId, locale, AI_MODEL];
+  const binds: unknown[] = [org.orgId, kind, objectId, locale, await modelFor(c.env, org.orgId)];
   if (hash) binds.push(hash);
   return c.env.DB.prepare(sql).bind(...binds).first<CacheRow>();
 }
@@ -35,7 +35,7 @@ async function cachePut(c: Ctx, row: { kind: 'EXPLAIN' | 'RUN_SUMMARY'; objectId
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(org_id, kind, object_id, input_hash, locale, model) DO UPDATE SET answer = excluded.answer, cited = excluded.cited, meta = excluded.meta,
         created_by = excluded.created_by, created_at = excluded.created_at`)
-    .bind(newId('aic'), c.get('org').orgId, row.kind, row.objectId, row.projectId, row.assetId, row.hash, row.locale, AI_MODEL,
+    .bind(newId('aic'), c.get('org').orgId, row.kind, row.objectId, row.projectId, row.assetId, row.hash, row.locale, await modelFor(c.env, c.get('org').orgId),
       JSON.stringify(row.answer), JSON.stringify(row.cited), JSON.stringify(row.meta ?? {}), c.get('user').id, t).run();
   return t;
 }
@@ -175,7 +175,7 @@ ${JSON.stringify(data)}
   await call.finish('OK');
   const cited = [...new Set(a.cited)];
   const created_at = await cachePut(c, { kind: 'EXPLAIN', objectId: f.id, projectId: f.project_id, assetId: f.asset_id, hash, locale, answer: a, cited });
-  return { answer: a, cited, meta: {}, model: AI_MODEL, locale, created_at, cached: false, stale: false, evidence: await evidenceRefsFor(c, cited.filter((x) => x !== f.id)) };
+  return { answer: a, cited, meta: {}, model: await modelFor(c.env, c.get('org').orgId), locale, created_at, cached: false, stale: false, evidence: await evidenceRefsFor(c, cited.filter((x) => x !== f.id)) };
 }
 
 /* ================= 2. Scan-run summary / change analysis ================= */
@@ -312,7 +312,7 @@ ${JSON.stringify(diff)}
   await call.finish('OK');
   const cited = [...new Set(a.cited.filter((x) => x !== 'none'))];
   const created_at = await cachePut(c, { kind: 'RUN_SUMMARY', objectId: run.id, projectId: run.project_id, assetId: run.asset_id, hash, locale, answer: a, cited, meta });
-  return { answer: a, cited, meta, model: AI_MODEL, locale, created_at, cached: false, diff };
+  return { answer: a, cited, meta, model: await modelFor(c.env, c.get('org').orgId), locale, created_at, cached: false, diff };
 }
 
 /* ================= 3. Ask about my security posture ================= */
@@ -428,7 +428,7 @@ ${json}
     c.env.DB.prepare(`SELECT id, name, type FROM assets WHERE org_id = ? AND ${pf.sql} AND id IN (${ph})`).bind(org.orgId, ...pf.binds, ...cited),
   ]);
   return {
-    answer: a, cited, model: AI_MODEL, locale, created_at: now(), cached: false,
+    answer: a, cited, model: await modelFor(c.env, c.get('org').orgId), locale, created_at: now(), cached: false,
     refs: {
       findings: (fs.results as { id: string; title: string; severity: string; status: string; asset_id: string }[]).map((f) => ({ ...f, title: r(f.title, 300) })),
       assets: (as.results as { id: string; name: string; type: string }[]).map((x) => ({ ...x, name: r(x.name, 200) })),

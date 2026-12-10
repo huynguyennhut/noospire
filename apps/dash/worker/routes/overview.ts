@@ -5,6 +5,7 @@ import type { AppEnv } from '../lib/types';
 import { requirePerm, requireProject } from '../lib/rbac';
 import { HttpError } from '../lib/errors';
 import { now } from '../lib/util';
+import { overviewOps } from '../lib/overview-ops';
 import { computeOverview, ENVIRONMENTS } from '../lib/report-data';
 
 const r = new Hono<AppEnv>();
@@ -31,6 +32,13 @@ r.get('/', async (c) => {
     project_id: q.project_id, environment: q.environment as never, from: q.from, to: q.to,
   }, now());
   return c.json(data);
+});
+
+r.get('/ops', async (c) => {
+  const org = c.get('org');
+  requirePerm(org, 'finding.read');
+  const d = Number(c.req.query('days') ?? 30);
+  return c.json(await overviewOps(c.env, org, [7, 30, 90].includes(d) ? d : 30));
 });
 
 export default r;

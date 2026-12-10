@@ -482,7 +482,7 @@ export function cronCtx(env: Env, link: TgChatRow, mc: NonNullable<Awaited<Retur
 export async function pollScanWatches(env: Env, max = 25, runId?: string): Promise<{ watched: number; edited: number; finished: number }> {
   const db = env.DB;
   const t = now();
-  await db.prepare(`DELETE FROM tg_callbacks WHERE action = 'scan.watch' AND (expires_at <= ? OR used_at IS NOT NULL) AND created_at < ?`)
+  if (!runId && new Date().getUTCMinutes() === 0) await db.prepare(`DELETE FROM tg_callbacks WHERE action = 'scan.watch' AND (expires_at <= ? OR used_at IS NOT NULL) AND created_at < ?`)
     .bind(t, new Date(Date.now() - 24 * 3600_000).toISOString()).run();
   const rows = (await db.prepare(`SELECT token, chat_ref, user_id, args FROM tg_callbacks WHERE action = 'scan.watch' AND used_at IS NULL AND expires_at > ?
       ${runId ? "AND json_extract(args, '$.run_id') = ?" : ''} ORDER BY COALESCE(json_extract(args, '$.checked_at'), created_at) LIMIT ?`).bind(t, ...(runId ? [runId] : []), max).all<{ token: string; chat_ref: string; user_id: string; args: string }>()).results;

@@ -206,7 +206,7 @@ export async function attestAsset(db: D1Database, admin: AdminUser, orgId: strin
   const a = await db.prepare('SELECT id, type, identifier, archived_at FROM assets WHERE id = ? AND org_id = ?').bind(body.asset_id, orgId)
     .first<{ id: string; type: string; identifier: string; archived_at: string | null }>();
   if (!a || a.archived_at) throw notFound();
-  if (!HOSTFUL_TYPES.has(a.type) || a.type === 'SUBDOMAIN') throw new HttpError(422, 'unsupported_asset_type', 'Attest a DOMAIN, WEB or API asset');
+  if (!HOSTFUL_TYPES.has(a.type)) throw new HttpError(422, 'unsupported_asset_type', 'Attest a DOMAIN, SUBDOMAIN, WEB or API asset');
   let host: string;
   try { host = assertPublicHostname(assetHostname(a.type, a.identifier) ?? ''); }
   catch { throw new HttpError(422, 'unverifiable_host', 'The asset identifier is not a public hostname'); }

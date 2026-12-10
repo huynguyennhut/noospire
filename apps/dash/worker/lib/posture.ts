@@ -8,7 +8,7 @@ import type { OrgContext } from './types';
 import { projectFilter } from './rbac';
 import { id as newId, now, parseJson } from './util';
 
-export const METHOD_VERSION = 'v1';
+export const METHOD_VERSION = 'v1.1';
 export const LABEL = {
   vi: 'Chỉ số phản ánh những gì NoosPire đã kiểm tra, không chứng minh hạ tầng an toàn tuyệt đối (không phải bằng chứng an toàn).',
   en: 'This index reflects only what NoosPire assessed. It is not proof that your infrastructure is secure.',
@@ -34,12 +34,12 @@ export const FRESH_DAYS: Record<Category, number> = { EMAIL: 30, WEB_CONFIG: 14,
 /** Engines whose SUCCEEDED run counts as assessing a category (SUPPLY_CHAIN: a successful import from a healthy source). */
 export const CATEGORY_ENGINES: Record<Category, string[]> = {
   EMAIL: ['email_security'], WEB_CONFIG: ['http_config', 'zap_baseline'], TLS: ['tls_scan'], DNS: ['dns_hygiene'],
-  EXPOSURE: ['ct_discovery', 'leaked_infra'], WEB_APP: ['zap_baseline', 'nuclei_safe'], API: [], SUPPLY_CHAIN: [],
+  EXPOSURE: ['ct_discovery', 'leaked_infra'], WEB_APP: ['zap_baseline', 'nuclei_safe'], API: ['zap_baseline', 'nuclei_safe'], SUPPLY_CHAIN: [],
 };
 /** Asset types a category applies to. Categories with no applicable asset are excluded and weights renormalised. */
 export const APPLICABLE: Record<Category, string[]> = {
   EMAIL: ['DOMAIN'], WEB_CONFIG: ['WEB', 'API', 'DOMAIN', 'SUBDOMAIN'], TLS: ['WEB', 'API', 'DOMAIN', 'SUBDOMAIN'], DNS: ['DOMAIN', 'SUBDOMAIN', 'WEB', 'API'],
-  EXPOSURE: ['DOMAIN'], WEB_APP: ['WEB', 'API', 'DOMAIN', 'SUBDOMAIN'], API: ['API'], SUPPLY_CHAIN: ['REPOSITORY', 'CONTAINER'],
+  EXPOSURE: ['DOMAIN'], WEB_APP: ['WEB', 'DOMAIN', 'SUBDOMAIN'], API: ['API'], SUPPLY_CHAIN: ['REPOSITORY', 'CONTAINER'],
 };
 const ENGINE_CATEGORY: Record<string, Category | null> = {
   http_config: 'WEB_CONFIG', email_security: 'EMAIL', dns_hygiene: 'DNS', tls_scan: 'TLS', ct_discovery: 'EXPOSURE', leaked_infra: 'EXPOSURE',
@@ -55,7 +55,7 @@ export const BANDS = [
   { min: 0, key: 'urgent', vi: 'Cần xử lý gấp', en: 'Needs urgent attention' },
 ];
 
-export interface PAsset { id: string; name: string; type: string; exposure: string; verification_status: string; scope_status: string }
+export interface PAsset { id: string; name: string; type: string; identifier?: string; exposure: string; verification_status: string; scope_status: string }
 export interface PFinding {
   id: string; asset_id: string; title: string; severity: string; confidence: string | null; status: string; kev: number; engine_id: string | null;
   category: string | null; verification_status: string; updated_at: string; source_health: string | null; source_kind: string | null;
@@ -66,6 +66,8 @@ export interface PostureInput { assets: PAsset[]; findings: PFinding[]; runs: PR
 
 export function categoryOf(f: Pick<PFinding, 'engine_id' | 'category'>, assetType: string): Category | null {
   if (f.engine_id) {
+    // v1.1: what the web engines find on an API belongs to the API category.
+    if (assetType === 'API' && ENGINE_CATEGORY[f.engine_id] === 'WEB_APP') return 'API';
     if (f.engine_id in ENGINE_CATEGORY) return ENGINE_CATEGORY[f.engine_id];
     return f.category ? FINDING_CATEGORY[f.category.toUpperCase()] ?? null : null;
   }
@@ -110,6 +112,8 @@ export interface PostureResult {
   next_actions: NextAction[];
 }
 
+const hostKey = (a: PAsset) => (a.identifier && !NO_OWNERSHIP_TYPES.has(a.type) ? a.identifier.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/:?#]/)[0] : a.id);
+
 export function computePosture(input: PostureInput, nowIso: string): PostureResult {
   const assets = [...input.assets].sort((a, b) => a.id.localeCompare(b.id));
   const applicable = assets.filter(isApplicableAsset);
@@ -118,6 +122,10 @@ export function computePosture(input: PostureInput, nowIso: string): PostureResu
     unverified: assets.filter((a) => a.scope_status === 'IN_SCOPE' && !isApplicableAsset(a)).length,
     out_of_scope: assets.filter((a) => a.scope_status !== 'IN_SCOPE').length,
   };
+  // v1.1: an asset is assessed when its own host was, also through another in-scope asset on that host (empire.example as
+  // DOMAIN and https://empire.example as WEB are one machine).
+  const sameHost = new Map<string, Set<string>>();
+  for (const a of applicable) { const k = hostKey(a); sameHost.set(k, (sameHost.get(k) ?? new Set()).add(a.id)); }
   const findings = input.findings.filter((f) => byId.has(f.asset_id)).sort((a, b) => a.id.localeCompare(b.id));
   const cats: CategoryResult[] = [];
   for (const key of CATEGORIES) {
@@ -129,7 +137,7 @@ export function computePosture(input: PostureInput, nowIso: string): PostureResu
     const runIds = new Set<string>();
     const assessed = new Set<string>();
     for (const a of app) {
-      const runs = input.runs.filter((r) => r.asset_id === a.id && CATEGORY_ENGINES[key].includes(r.engine_id) && r.finished_at >= cut);
+      const runs = input.runs.filter((r) => sameHost.get(hostKey(a))!.has(r.asset_id) && CATEGORY_ENGINES[key].includes(r.engine_id) && r.finished_at >= cut);
       const imps = key === 'SUPPLY_CHAIN' ? input.imports.filter((i) => i.asset_id === a.id && i.finished_at >= cut) : [];
       if (runs.length || imps.length) { assessed.add(a.id); runs.forEach((r) => runIds.add(r.run_id)); imps.forEach((i) => runIds.add(i.import_id)); }
       else base.missing.push({ asset_id: a.id, asset_name: a.name, engines: CATEGORY_ENGINES[key] });
@@ -191,7 +199,7 @@ export async function loadPostureInput(db: D1Database, org: Pick<OrgContext, 'or
   const pfF = projectFilter(org as OrgContext, 'f.project_id');
   const pfR = projectFilter(org as OrgContext, 'r.project_id');
   const a1 = o.assetId ? ' AND id = ?' : '';
-  const assets = (await db.prepare(`SELECT id, name, type, exposure, verification_status, scope_status FROM assets WHERE org_id = ? AND archived_at IS NULL AND ${pf.sql}${a1} LIMIT 5000`)
+  const assets = (await db.prepare(`SELECT id, name, type, identifier, exposure, verification_status, scope_status FROM assets WHERE org_id = ? AND archived_at IS NULL AND ${pf.sql}${a1} LIMIT 5000`)
     .bind(org.orgId, ...pf.binds, ...(o.assetId ? [o.assetId] : [])).all<PAsset>()).results;
   const fa = o.assetId ? ' AND f.asset_id = ?' : '';
   const findings = (await db.prepare(

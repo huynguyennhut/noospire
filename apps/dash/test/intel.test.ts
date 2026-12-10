@@ -480,7 +480,7 @@ describe('S4 posture index', () => {
     const base = `/api/orgs/${fx.orgId}`;
     const p = okr(await tapi(s, 'GET', `${base}/posture`), 200);
     expect(p.label.vi).toContain('không phải bằng chứng an toàn');
-    expect(p.method_version).toBe('v1');
+    expect(p.method_version).toBe('v1.1');
     const pa = okr(await tapi(s, 'GET', `${base}/posture/assets/${a}`), 200);
     expect(pa).toMatchObject({ asset_id: a, applicable: true });
     const { snapshotPostures } = await import('../worker/lib/posture');

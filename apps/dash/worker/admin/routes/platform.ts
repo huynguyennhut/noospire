@@ -13,8 +13,8 @@ import { HttpError, notFound, parseWith, readJsonBody } from '../../lib/errors';
 import { auditStmt } from '../../lib/audit';
 import { now } from '../../lib/util';
 import { ATTESTATION_MAX_DAYS } from '../../lib/ownership';
-import { effectiveEnv, setPlatformSetting, settingsView, type SettingKey } from '../../lib/platform-settings';
-import { gatewayBaseURL, OFFICIAL_BASE_URL } from '../../lib/ai';
+import { AI_PROVIDERS, NGHIMMO_BASE_URL, effectiveEnv, setPlatformSetting, settingsView, type SettingKey } from '../../lib/platform-settings';
+import { AI_MODEL, gatewayBaseURL, OFFICIAL_BASE_URL } from '../../lib/ai';
 import { sendMail } from '../../lib/mailer';
 import { tgToUsers } from '../../lib/platform-notify';
 import { esc, tgCallResult } from '../../lib/telegram/render';
@@ -32,6 +32,9 @@ const secret = (min: number) => z.string().trim().min(min).max(400).regex(/^\S+$
 const SettingsBody = z.object({
   ai_api_key: secret(20),
   ai_use_gateway: z.boolean().optional(),
+  ai_provider: z.enum(AI_PROVIDERS).optional(),
+  ai_base_url: z.string().trim().min(8).max(200).nullable().optional(),
+  ai_model: z.string().trim().max(80).regex(/^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]*$/).nullable().optional(),
   telegram_bot_token: z.string().trim().regex(BOT_TOKEN_RE, 'not a bot token').nullable().optional(),
   mail_provider: z.enum(['outbox', 'resend']).nullable().optional(),
   mail_from: z.string().trim().min(3).max(200).regex(/^[^\r\n]+$/).nullable().optional(),
@@ -53,6 +56,17 @@ r.put('/settings', async (c) => {
     const me = await tgCallResult<{ is_bot?: boolean }>(c.env as never, 'getMe', {}, { token: b.telegram_bot_token }).catch(() => null);
     if (!me?.is_bot) throw new HttpError(422, 'telegram_token_rejected', 'Telegram rejected this bot token');
   }
+  if (b.ai_base_url && gatewayBaseURL({ ANTHROPIC_BASE_URL: b.ai_base_url }) === 'invalid') throw new HttpError(422, 'gateway_invalid', 'The address must be a plain https URL');
+  if ((b.ai_provider !== undefined || b.ai_base_url !== undefined) && !b.ai_api_key) {
+    // A key must never be sent to a provider it was not issued by.
+    const cur = (await settingsView(c.env)).ai;
+    const moved = (b.ai_provider !== undefined && b.ai_provider !== cur.provider) || (b.ai_base_url !== undefined && b.ai_base_url !== cur.base_url);
+    if (moved && cur.api_key.source === 'STORED') throw new HttpError(422, 'key_required', 'Changing the AI provider needs that provider\'s key');
+  }
+  if (b.ai_provider === 'custom' && !b.ai_base_url && !(await settingsView(c.env)).ai.base_url) throw new HttpError(422, 'gateway_invalid', 'A custom provider needs its https address');
+  await set('ai_provider', b.ai_provider);
+  await set('ai_base_url', b.ai_base_url);
+  await set('ai_model', b.ai_model);
   await set('telegram_bot_token', b.telegram_bot_token);
   await set('ai_api_key', b.ai_api_key);
   if (b.ai_use_gateway !== undefined) await set('ai_use_gateway', b.ai_use_gateway ? '1' : '0');
@@ -87,6 +101,45 @@ r.post('/settings/ai-test', async (c) => {
     const j = await res.json<{ data?: { id: string }[] }>().catch(() => ({ data: [] as { id: string }[] }));
     return c.json({ ok: true, ms, provider: gw ? 'gateway' : 'anthropic', models: (j.data ?? []).map((m) => m.id).slice(0, 5) });
   } catch { return c.json({ ok: false, code: 'ai_upstream_unreachable', ms: Date.now() - t0 }); }
+});
+
+/** One short real answer from the configured model (costs tokens; nghimmo bills at least 20,000 per call). */
+r.post('/settings/ai-chat', async (c) => {
+  requireSuperadmin(c);
+  const env = await effectiveEnv(c.env);
+  const key = env.ANTHROPIC_API_KEY?.trim();
+  if (!key) return c.json({ ok: false, code: 'ai_not_configured' });
+  const gw = gatewayBaseURL(env);
+  if (gw === 'invalid') return c.json({ ok: false, code: 'gateway_invalid' });
+  const model = env.AI_MODEL?.trim() || AI_MODEL;
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${gw ?? OFFICIAL_BASE_URL}/v1/messages`, {
+      method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model, max_tokens: 300, messages: [{ role: 'user', content: 'Trả lời đúng một câu tiếng Việt ngắn: HSTS là gì?' }] }), signal: AbortSignal.timeout(60_000),
+    });
+    const ms = Date.now() - t0;
+    const j = await res.json<{ content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } }>().catch(() => null);
+    const text = (j?.content ?? []).filter((x) => x.type === 'text').map((x) => x.text ?? '').join(' ').trim().slice(0, 400);
+    if (!res.ok || !text) return c.json({ ok: false, code: res.status === 401 || res.status === 403 ? 'ai_key_invalid' : 'ai_upstream_error', status: res.status, ms, model });
+    return c.json({ ok: true, ms, model, text, tokens: (j?.usage?.input_tokens ?? 0) + (j?.usage?.output_tokens ?? 0) });
+  } catch { return c.json({ ok: false, code: 'ai_upstream_unreachable', ms: Date.now() - t0, model }); }
+});
+
+/** Remaining quota. Only nghimmo reports one, and the key is only ever sent to the provider it belongs to. */
+r.get('/settings/ai-quota', async (c) => {
+  requireSuperadmin(c);
+  const env = await effectiveEnv(c.env);
+  const key = env.ANTHROPIC_API_KEY?.trim();
+  if (!key || gatewayBaseURL(env) !== NGHIMMO_BASE_URL) return c.json({ available: false });
+  try {
+    const res = await fetch(`${NGHIMMO_BASE_URL}/api/key-info`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return c.json({ available: false, status: res.status });
+    const j = await res.json<Record<string, unknown>>();
+    const num = (k: string) => (typeof j[k] === 'number' ? (j[k] as number) : null);
+    return c.json({ available: true, total: num('tokens_total'), used: num('tokens_used'), remaining: num('tokens_remaining'), rate_per_min: num('rate_limit_per_min'),
+      expires_at: typeof j.expires_at === 'string' ? j.expires_at : typeof j.expires === 'string' ? j.expires : null, active: j.is_active !== false });
+  } catch { return c.json({ available: false }); }
 });
 
 r.post('/mail/test', async (c) => {

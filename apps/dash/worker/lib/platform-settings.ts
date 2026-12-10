@@ -1,6 +1,8 @@
 // OWNER: platform (0017). Runtime platform settings a SUPERADMIN edits in the admin plane (step-up, audited):
 //   ai_api_key (secret)      platform Anthropic key; overrides the ANTHROPIC_API_KEY Worker secret when set
 //   ai_use_gateway ('1'|'0') send the stored key through ANTHROPIC_BASE_URL (default: official API)
+//   ai_provider              'anthropic' | 'nghimmo' | 'custom': where the stored key is sent (replaces ai_use_gateway)
+//   ai_base_url, ai_model    address for 'custom' (https) and the model name that provider uses
 //   mail_provider            'outbox' | 'resend'; overrides MAIL_PROVIDER
 //   mail_from                sender, e.g. "NoosPire <no-reply@example.com>"; overrides MAIL_FROM
 //   telegram_bot_token (secret) overrides the TELEGRAM_BOT_TOKEN Worker secret
@@ -12,7 +14,10 @@ import { decryptShared, encryptShared, requireDataKey } from './crypto';
 import { now } from './util';
 
 export const SECRET_SETTINGS = ['ai_api_key', 'resend_api_key', 'telegram_bot_token'] as const;
-export const PLAIN_SETTINGS = ['ai_use_gateway', 'mail_provider', 'mail_from'] as const;
+export const PLAIN_SETTINGS = ['ai_use_gateway', 'ai_provider', 'ai_base_url', 'ai_model', 'mail_provider', 'mail_from'] as const;
+export const AI_PROVIDERS = ['anthropic', 'nghimmo', 'custom'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+export const NGHIMMO_BASE_URL = 'https://api.nghimmo.com';
 export type SecretSetting = (typeof SECRET_SETTINGS)[number];
 export type PlainSetting = (typeof PLAIN_SETTINGS)[number];
 export type SettingKey = SecretSetting | PlainSetting;
@@ -49,7 +54,11 @@ export async function effectiveEnv(env: Env): Promise<Env> {
   const out: Env = { ...env };
   if (s.secret.ai_api_key) {
     out.ANTHROPIC_API_KEY = s.secret.ai_api_key;
-    if (s.plain.ai_use_gateway !== '1') out.ANTHROPIC_BASE_URL = undefined;
+    const p = s.plain.ai_provider;
+    if (p === 'nghimmo') out.ANTHROPIC_BASE_URL = NGHIMMO_BASE_URL;
+    else if (p === 'custom') out.ANTHROPIC_BASE_URL = s.plain.ai_base_url || 'missing';
+    else if (p === 'anthropic' || s.plain.ai_use_gateway !== '1') out.ANTHROPIC_BASE_URL = undefined;
+    if (s.plain.ai_model) out.AI_MODEL = s.plain.ai_model;
   }
   if (s.plain.mail_provider) out.MAIL_PROVIDER = s.plain.mail_provider;
   if (s.plain.mail_from) out.MAIL_FROM = s.plain.mail_from;
@@ -74,7 +83,8 @@ export async function settingsView(env: Env) {
   const aiKey = secret('ai_api_key', env.ANTHROPIC_API_KEY);
   if (!aiKey.set && lastOk?.at) Object.assign(aiKey, { set: true, source: 'TENANT_WORKER_SECRET' });
   return {
-    ai: { api_key: aiKey, last_platform_ok_at: lastOk?.at ?? null, use_gateway: s.plain.ai_use_gateway === '1', gateway_configured: !!env.ANTHROPIC_BASE_URL?.trim() },
+    ai: { api_key: aiKey, last_platform_ok_at: lastOk?.at ?? null, provider: (s.plain.ai_provider ?? (s.plain.ai_use_gateway === '1' ? 'custom' : 'anthropic')) as AiProvider, base_url: s.plain.ai_base_url ?? null, model: s.plain.ai_model ?? null,
+      use_gateway: s.plain.ai_use_gateway === '1', gateway_configured: !!env.ANTHROPIC_BASE_URL?.trim() },
     mail: {
       provider: (e.MAIL_PROVIDER || 'outbox').toLowerCase(), provider_source: s.plain.mail_provider ? 'STORED' : env.MAIL_PROVIDER ? 'WORKER_VAR' : 'DEFAULT',
       from: e.MAIL_FROM || null, resend_api_key: secret('resend_api_key', env.RESEND_API_KEY),

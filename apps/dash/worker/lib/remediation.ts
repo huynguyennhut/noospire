@@ -327,7 +327,7 @@ export async function runWorkerJobNow(env: Env, jobId: string): Promise<string |
     result = { status: 'FAILED', summary: { error: 'engine_or_input_missing', retryable: false }, findings: [] };
   } else {
     const ctx = buildContext(env, input, { deadline: Date.now() + Math.min(eng.manifest.timeout_s, WORKER_LEASE_S - 10) * 1000,
-      extraAllowHosts: job.engine_id === 'ct_discovery' ? ['crt.sh'] : [] });
+      extraAllowHosts: job.engine_id === 'ct_discovery' ? ['crt.sh', 'api.certspotter.com'] : [] });
     try { result = await eng.run(input, ctx); } catch (e) {
       const unsafe = e instanceof UnsafeTargetError;
       result = { status: 'FAILED', findings: [], summary: {

@@ -31,7 +31,7 @@ r.get('/orgs/:id/usage', async (c) => {
   ]);
   const route = routeFor(await effectiveEnv(c.env), settings);
   return c.json({
-    org_id: orgId, model: AI_MODEL, configured: route !== null, key_source: route?.source ?? null, provider: route?.provider ?? null,
+    org_id: orgId, model: route?.model ?? AI_MODEL, configured: route !== null, key_source: route?.source ?? null, provider: route?.provider ?? null,
     platform_provider: platformProvider(c.env), gateway_invalid: gatewayBaseURL(c.env) === 'invalid', ...aiEnabledFlags(settings),
     limit: limits.ai_tokens_per_month, current, months: months.results, outcomes: outcomes.results,
   });

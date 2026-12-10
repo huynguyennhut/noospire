@@ -11,6 +11,7 @@ import type { AppEnv } from '../lib/types';
 import { notFound, parseWith, readJsonBody } from '../lib/errors';
 import { requirePerm } from '../lib/rbac';
 import { auditStmt } from '../lib/audit';
+import { batchTiming } from '../lib/batch-timing';
 import { INTERVALS, automationView, batchResults, batchView, cancelBatch, loadAutomation, saveAutomation, scannableAssets, startBatch, type BatchRow } from '../lib/automation';
 
 const engines = z.array(z.string().regex(/^[a-z0-9_]{2,40}$/)).min(1).max(30).nullish();
@@ -56,7 +57,7 @@ batchRoutes.get('/:id', async (c) => {
   requirePerm(org, 'scan.read');
   const r = await c.env.DB.prepare('SELECT * FROM scan_batches WHERE id = ? AND org_id = ?').bind(c.req.param('id'), org.orgId).first<BatchRow>();
   if (!r) throw notFound();
-  return c.json({ batch: batchView(r), results: await batchResults(c.env.DB, r) });
+  return c.json({ batch: { ...batchView(r), timing: await batchTiming(c.env.DB, r) }, results: await batchResults(c.env.DB, r) });
 });
 batchRoutes.post('/:id/cancel', async (c) => {
   const org = c.get('org');
