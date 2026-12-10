@@ -15,7 +15,7 @@ import {
 import { useOrgHref } from '../components/Shell';
 import { StatusPill } from './findingBits';
 import { RunAssessmentButton } from './Scans'; // orchestrator
-import { ALL_ASSET_TYPES, AskVerifyButton, canAskVerify, EndpointsPanel, OwnershipPanel, ScopePill, VerificationPill, type OwnershipAssetInfo } from './Ownership';
+import { ALL_ASSET_TYPES, AskVerifyButton, canAskVerify, EndpointsPanel, OwnershipPanel, ScopeDecision, ScopePill, VerificationPill, type OwnershipAssetInfo } from './Ownership';
 import { PosturePanel } from './Intel'; // intel agent (S4)
 
 export function useCritText() {
@@ -375,7 +375,7 @@ export function AssetDetailPage() {
                 ) : null}</>}
               />
               <div className="stack-lg">
-                <div className="strip">
+                <div className="strip strip-grid">
                   <div className="strip-item"><span className="strip-label">{t('as.f.project')}</span><span>{a.project_name ?? org.projectName(a.project_id)}</span></div>
                   <div className="strip-item"><span className="strip-label">{t('as.f.type')}</span><span>{tx('atype', a.type)}</span></div>
                   <div className="strip-item"><span className="strip-label">{t('as.f.environment')}</span><span>{tx('env', a.environment)}</span></div>
@@ -387,6 +387,7 @@ export function AssetDetailPage() {
                 </div>
                 {tagList(a.tags).length ? <div className="tags">{tagList(a.tags).map((x) => <Tag key={x}>{x}</Tag>)}</div> : null}
 
+                <ScopeDecision asset={a as unknown as OwnershipAssetInfo} deadDns={tagList(a.tags).includes('dead-dns')} onDecided={q.reload} />
                 <OwnershipPanel asset={a as unknown as OwnershipAssetInfo} onChanged={q.reload} />
                 {a.type === 'DOMAIN' && (a as { children?: Record<string, number> }).children?.PENDING_APPROVAL ? (
                   <Notice tone="warn" icon="info">

@@ -419,6 +419,7 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
   const org = useOrg();
   const toast = useToast();
   const can = useCan();
+  const href = useOrgHref();
   const [page, setPage] = useState(1);
   const q = useQuery<Page<PendingAsset>>(`/orgs/${org.orgId}/scope/pending${qs({ parent_asset_id: parentId, project_id: org.projectId, page, size: 100 })}`);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -463,7 +464,7 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
                           <input type="checkbox" checked={sel.has(x.id)} disabled={!can('scope.approve')} onChange={() => toggle(x.id)} aria-label={x.identifier} />
                         </label>
                       </td>
-                      <td className="mono">{x.identifier}</td>
+                      <td className="mono scope-name"><Link to={href(`assets/${x.id}`)} onClick={(e) => e.stopPropagation()}>{x.identifier}</Link></td>
                       {parentId ? null : <td className="hide-sm mono faint">{x.parent_identifier ?? '—'}</td>}
                       <td>{tx('exp', x.exposure)}</td>
                       <td className="hide-sm faint small">{fmtRelative(x.discovered_at)}</td>
@@ -478,12 +479,53 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
       </Loadable>
       <FormError error={err} />
       {can('scope.approve') && items.length ? (
-        <div className="btn-row">
+        <div className="btn-row scope-bar">
           <Button variant="primary" icon="check" disabled={!sel.size} busy={busy === 'IN_SCOPE'} onClick={() => decide('IN_SCOPE')}>{t('scope.approve', { n: sel.size })}</Button>
           <Button icon="x" disabled={!sel.size} busy={busy === 'OUT_OF_SCOPE'} onClick={() => decide('OUT_OF_SCOPE')}>{t('scope.reject', { n: sel.size })}</Button>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Approve or exclude one asset from its own page; a decision already made can be changed. */
+export function ScopeDecision({ asset, deadDns, onDecided }: { asset: OwnershipAssetInfo; deadDns?: boolean; onDecided: () => void }) {
+  const { t, lang, errorText } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const can = useCan();
+  const [busy, setBusy] = useState('');
+  const vi = lang !== 'en';
+  const s = asset.scope_status || 'IN_SCOPE';
+  if (asset.archived_at || !can('scope.approve')) return null;
+  const decide = async (decision: 'IN_SCOPE' | 'OUT_OF_SCOPE') => {
+    setBusy(decision);
+    try {
+      await api(`/orgs/${org.orgId}/scope/decide`, { body: { asset_ids: [asset.id], decision } });
+      toast(t('scope.done', { n: 1 })); onDecided();
+    } catch (e) { toast(errorText(e), 'bad'); } finally { setBusy(''); }
+  };
+  const approve = vi ? 'Duyệt vào phạm vi' : 'Approve into scope';
+  const reject = vi ? 'Loại khỏi phạm vi' : 'Exclude from scope';
+  return (
+    <Frame title={t('scope.title')} actions={<ScopePill status={s} />}>
+      <div className="stack">
+        {s === 'IN_SCOPE' ? <p className="small muted" style={{ margin: 0 }}>{vi ? 'NoosPire được phép kiểm tra tài sản này.' : 'NoosPire may test this asset.'}</p>
+          : <p className="small muted" style={{ margin: 0 }}>{t('scope.explain')}</p>}
+        {deadDns && s !== 'IN_SCOPE' ? <Notice icon="info">{vi
+          ? 'Lúc tìm thấy, tên miền này chưa trỏ tới máy chủ nào. Vẫn duyệt được, nhưng chưa có gì để quét cho tới khi nó hoạt động.'
+          : 'When found, this name did not point to any server. You can approve it, but there is nothing to scan until it does.'}</Notice> : null}
+        <div className="btn-row">
+          {s === 'PENDING_APPROVAL' ? (
+            <>
+              <Button variant="primary" icon="check" disabled={!!busy} busy={busy === 'IN_SCOPE'} onClick={() => decide('IN_SCOPE')}>{approve}</Button>
+              <Button icon="x" disabled={!!busy} busy={busy === 'OUT_OF_SCOPE'} onClick={() => decide('OUT_OF_SCOPE')}>{reject}</Button>
+            </>
+          ) : s === 'OUT_OF_SCOPE' ? <ConfirmButton icon="check" busy={!!busy} onConfirm={() => decide('IN_SCOPE')}>{approve}</ConfirmButton>
+            : <ConfirmButton icon="x" busy={!!busy} onConfirm={() => decide('OUT_OF_SCOPE')}>{reject}</ConfirmButton>}
+        </div>
+      </div>
+    </Frame>
   );
 }
 
