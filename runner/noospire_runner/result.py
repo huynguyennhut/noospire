@@ -61,7 +61,7 @@ def fingerprint(engine_id: str, rule_id: str, location: str = "", param: str = "
     return f"{engine_id}:{hashlib.sha256(basis.encode()).hexdigest()[:32]}"
 
 
-def _clean(value: Any, depth: int = 0) -> Any:
+def _clean(value: Any, depth: int = 0, keep_personal: bool = False) -> Any:
     if depth > 6:
         return "[truncated:depth]"
     if isinstance(value, dict):
@@ -71,13 +71,13 @@ def _clean(value: Any, depth: int = 0) -> Any:
             if _DROP_KEY.match(ks):
                 out[ks] = "[REDACTED]"
             else:
-                out[ks] = _clean(v, depth + 1)
+                out[ks] = _clean(v, depth + 1, keep_personal)
         return out
     if isinstance(value, (list, tuple)):
-        return [_clean(v, depth + 1) for v in list(value)[:50]]
+        return [_clean(v, depth + 1, keep_personal) for v in list(value)[:50]]
     if isinstance(value, bool) or value is None or isinstance(value, (int, float)):
         return value
-    return redact(str(value), 2000)
+    return redact(str(value), 2000, keep_personal)
 
 
 def make_evidence(kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -87,7 +87,13 @@ def make_evidence(kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
     blob = json.dumps(cleaned, sort_keys=True, ensure_ascii=False)
     if len(blob.encode()) > EVIDENCE_MAX_BYTES:
         cleaned = {"truncated": True, "preview": redact(blob, 4000)}
-    return {"kind": kind, "data": cleaned}
+    out = {"kind": kind, "data": cleaned}
+    # What the owner may choose to see in a report: personal data readable, secrets still masked. The control
+    # plane encrypts it. Only sent when it differs.
+    full = _clean(data, 0, True)
+    if full != cleaned and not cleaned.get("truncated") and len(json.dumps(full, ensure_ascii=False).encode()) <= EVIDENCE_MAX_BYTES:
+        out["full"] = full
+    return out
 
 
 def make_finding(engine_id: str, *, rule_id: str, title: str, severity: Any, category: str,

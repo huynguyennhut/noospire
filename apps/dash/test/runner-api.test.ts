@@ -4,7 +4,11 @@
 // No runner process runs here: the test plays the runner over HTTP with synthetic results.
 // LOCAL SYNTHETIC TEST — not Empire assessment evidence.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { runCron, seedOrg, uid, type Fixture, type Session } from './helpers';
+import { env } from 'cloudflare:test';
+import { api, login, raw, runCron, seedOrg, uid, type Fixture, type Session } from './helpers';
+import { memberContext } from '../worker/lib/telegram/link';
+import { gatherReportData } from '../worker/lib/report-data';
+import { decryptString } from '../worker/lib/crypto';
 import { adminApi, adminLogin, createPlatformAdmin, platformAuditRows } from './helpers-admin';
 import { FakeNet } from './helpers-net';
 import { E, sha, engineFinding, expectErr, manifest, okr, runnerApi, seedAsset, seedVerified, tapi, tlogin, unwrap } from './helpers-platform';
@@ -154,12 +158,14 @@ describe('Acceptance 8 — leasing and completion', () => {
       findings: [
         engineFinding('zap-10038', { org_id: B.fx.orgId, asset_id: B.web, evidence: [{ kind: 'HEADER', data: { header: 'authorization', observed: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxYTMifQ.c2lnbmF0dXJl' } }] }),
         engineFinding('zap-10020', { evidence: [{ kind: 'TEXT', data: { text: bigEvidence } }] }),
+        engineFinding('zap-10024', { evidence: [{ kind: 'TEXT', data: { url: 'https://www.example.net/khoa-hoc/k9-1718000000000', note: '[REDACTED:email]' },
+          full: { url: 'https://www.example.net/khoa-hoc/k9-1718000000000', note: 'alice@example.com', more: 'password=hunter2secret' } }] }),
       ],
     });
     okr(res, [200, 202, 204]);
     expect((await jobRow(aJob.j.id))?.status).toBe('SUCCEEDED');
     const fA = (await E.DB.prepare(`SELECT * FROM findings WHERE engine_id = 'zap_baseline' AND org_id = ?`).bind(A.fx.orgId).all<Record<string, any>>()).results;
-    expect(fA.length).toBe(2);
+    expect(fA.length).toBe(3);
     expect(fA.every((f) => f.asset_id === A.web)).toBe(true);
     const fB = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM findings WHERE org_id = ? AND engine_id = 'zap_baseline'`).bind(B.fx.orgId).first<{ n: number }>());
     expect(fB?.n).toBe(0);
@@ -168,6 +174,27 @@ describe('Acceptance 8 — leasing and completion', () => {
     expect(ev.every((e) => e.org_id === A.fx.orgId)).toBe(true);
     expect(JSON.stringify(ev)).not.toContain('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxYTMifQ');
     for (const e of ev) expect(e.data.length).toBeLessThanOrEqual(16 * 1024 + 256);
+    // Real data: sealed at rest, shown only in the technical PDF an owner or administrator asks for; secrets never.
+    const full = (await E.DB.prepare('SELECT data, data_full FROM finding_evidence WHERE org_id = ? AND data_full IS NOT NULL').bind(A.fx.orgId).all<{ data: string; data_full: string }>()).results;
+    expect(full.length).toBe(1);
+    expect(full[0].data).toContain('k9-1718000000000');
+    expect(JSON.stringify(full)).not.toMatch(/alice@example|hunter2/);
+    const mc = (await memberContext(E.DB, A.fx.users.owner.id, A.fx.orgId))!;
+    const at = { nowIso: new Date().toISOString() };
+    const masked = JSON.stringify(await gatherReportData(E.DB, mc.org, 'TECHNICAL', {}, at));
+    const real = JSON.stringify(await gatherReportData(E.DB, mc.org, 'TECHNICAL', {}, { ...at, reveal: (x) => decryptString(env as any, x, `evidence:${A.fx.orgId}`) }));
+    expect(masked).not.toContain('alice@example.com');
+    expect(real).toContain('alice@example.com');
+    expect(real).not.toContain('hunter2secret');
+    const owner = await login(A.fx.users.owner.email);
+    const base = `/api/orgs/${A.fx.orgId}/reports`;
+    const made = await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'PDF', sensitive: true });
+    expect(made.status, made.text).toBe(201);
+    expect((await api(owner, 'GET', base)).body.items[0].sensitive).toBe(true);
+    expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'CSV', sensitive: true })).status).toBe(422);
+    await E.DB.prepare("UPDATE memberships SET role = 'ANALYST' WHERE user_id = ? AND org_id = ?").bind(A.fx.users.owner.id, A.fx.orgId).run();
+    expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'PDF', sensitive: true })).status).toBe(403);
+    expect((await raw(`${base}/${made.body.id}/download`, { headers: { cookie: owner.cookie } })).status).toBe(403);
     // completing twice is refused
     expectErr(await complete(aJob.t, aJob.j.id, { status: 'SUCCEEDED', findings: [], summary: {} }), [404, 409]);
     // B's job is untouched

@@ -6,6 +6,7 @@ import { SEVERITIES } from './types';
 import { fingerprintOf, ingest, runChunked, type NormalizedFinding } from './ingest-core';
 import { redact, redactValue } from './redact';
 import { auditStmt } from './audit';
+import { encryptString } from './crypto';
 import { HttpError } from './errors';
 import { id as newId, now, sha256Hex } from './util';
 import type { EngineResult } from '../engines/types';
@@ -22,6 +23,8 @@ const sev = z.preprocess((v) => (typeof v === 'string' ? v.trim().toUpperCase() 
 export const EvidenceSchema = z.object({
   kind: z.enum(['HTTP_EXCHANGE', 'DNS_RECORD', 'TLS_CERT', 'HEADER', 'TEXT']),
   data: z.record(z.unknown()),
+  /** The same item with personal data readable (secrets masked); stored encrypted. */
+  full: z.record(z.unknown()).optional(),
 });
 export const EngineFindingSchema = z.object({
   fingerprint: z.string().trim().min(1).max(256),
@@ -47,8 +50,8 @@ export const EngineResultSchema = z.object({
 });
 
 /** Redacts and caps one evidence item at 16 KB (oversized data is replaced by a truncated preview). */
-export function evidenceData(data: unknown): string {
-  const red = redactValue(data);
+export function evidenceData(data: unknown, keepPersonal = false): string {
+  const red = redactValue(data, 0, keepPersonal);
   let s = JSON.stringify(red ?? {});
   if (s.length > MAX_EVIDENCE_BYTES) s = JSON.stringify({ truncated: true, preview: s.slice(0, MAX_EVIDENCE_BYTES - 200) });
   return s;
@@ -106,7 +109,7 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
   const stmts: D1PreparedStatement[] = [];
   const present = new Set<string>();
   const extraEv = new Map<string, z.infer<typeof EvidenceSchema>[]>();
-  for (const e of result.evidence) (extraEv.get(e.fingerprint) ?? extraEv.set(e.fingerprint, []).get(e.fingerprint)!).push({ kind: e.kind, data: e.data });
+  for (const e of result.evidence) (extraEv.get(e.fingerprint) ?? extraEv.set(e.fingerprint, []).get(e.fingerprint)!).push({ kind: e.kind, data: e.data, full: e.full });
   let still = 0;
   for (let i = 0; i < findings.length; i++) {
     const f = findings[i];
@@ -122,9 +125,12 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
     ).bind(engineId, f.category ?? null, f.confidence ?? null, JSON.stringify(f.refs.map((r) => ({ type: r.type, value: redact(r.value, 300) }))),
       run.id, wasSeen ? 1 : 0, fid, run.org_id, sourceId));
     for (const ev of [...f.evidence, ...(extraEv.get(f.fingerprint) ?? [])].slice(0, 20)) {
+      const masked = evidenceData(ev.data);
+      const full = evidenceData(ev.full ?? ev.data, true);
+      const sealed = full !== masked && env.DATA_KEY ? await encryptString(env, full, `evidence:${run.org_id}`) : null;
       stmts.push(db.prepare(
-        'INSERT INTO finding_evidence (id, org_id, finding_id, scan_run_id, engine_id, kind, data, observed_at) VALUES (?,?,?,?,?,?,?,?)',
-      ).bind(newId('fev'), run.org_id, fid, run.id, engineId, ev.kind, evidenceData(ev.data), t));
+        'INSERT INTO finding_evidence (id, org_id, finding_id, scan_run_id, engine_id, kind, data, data_full, observed_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      ).bind(newId('fev'), run.org_id, fid, run.id, engineId, ev.kind, masked, sealed, t));
     }
     // Keep the 20 most recent evidence rows per finding.
     stmts.push(db.prepare(

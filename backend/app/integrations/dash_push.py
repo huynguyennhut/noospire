@@ -89,13 +89,33 @@ _REDACT_RULES: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
-def redact(text: Optional[str], max_len: int = 2000) -> Optional[str]:
-    """Conservative secret/PII redactor. Truncates to ``max_len`` characters."""
+_PERSONAL = {"[REDACTED:email]", "[REDACTED:phone]", "[REDACTED:number]"}
+_URL_PATH_RE = re.compile(r"https?://[^\s\"'<>?#@]*$", re.I)
+_SLUG_RE = re.compile(r"[a-z0-9]{1,16}(?:[-_][a-z0-9]{1,16}){4,}")
+
+
+def _mask(repl: str):
+    """Replacement that leaves readable parts of a public URL path alone (article slugs, numeric ids)."""
+    def sub(m: "re.Match[str]") -> str:
+        if _URL_PATH_RE.search(m.string, max(0, m.start() - 600), m.start()):
+            if repl != "[REDACTED:opaque]" or _SLUG_RE.fullmatch(m.group(0)):
+                return m.group(0)
+        return repl
+    return sub
+
+
+def redact(text: Optional[str], max_len: int = 2000, keep_personal: bool = False) -> Optional[str]:
+    """Conservative secret/PII redactor. Truncates to ``max_len`` characters.
+
+    ``keep_personal`` leaves e-mail addresses, phone numbers and long numbers; secrets are masked either way.
+    """
     if text is None:
         return None
     s = str(text)
     for pattern, repl in _REDACT_RULES:
-        s = pattern.sub(repl, s)
+        if keep_personal and repl in _PERSONAL:
+            continue
+        s = pattern.sub(_mask(repl) if repl in ("[REDACTED:phone]", "[REDACTED:number]", "[REDACTED:opaque]") else repl, s)
     s = s.replace("\x00", "")
     if len(s) > max_len:
         s = s[: max(0, max_len - 14)] + " …[truncated]"

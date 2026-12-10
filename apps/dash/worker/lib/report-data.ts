@@ -236,6 +236,8 @@ export interface PentestData { assets: PentestScopeAsset[]; assets_total: number
 export interface NotAssessedAsset { name: string; identifier: string; type: string; environment: string; project_name: string }
 
 export interface ReportData {
+  /** Personal data in evidence is readable (an owner or administrator asked for it). */
+  sensitive?: boolean;
   kind: ReportKind;
   org: { id: string; name: string };
   filters: ReportFilters;
@@ -282,7 +284,7 @@ function clean(f: FindingRow, evidenceLen: number): FindingRow {
 
 export async function gatherReportData(
   db: D1Database, org: OrgContext, kind: ReportKind, f: ReportFilters,
-  opts: { nowIso: string; maxFindings?: number },
+  opts: { nowIso: string; maxFindings?: number; reveal?: (sealed: string) => Promise<string> },
 ): Promise<ReportData> {
   const nowIso = opts.nowIso;
   const maxRows = Math.min(opts.maxFindings ?? MAX_TECH_ROWS, MAX_TECH_ROWS);
@@ -322,12 +324,13 @@ export async function gatherReportData(
   const truncated = techRows.results.length > maxRows;
   const findings = techRows.results.slice(0, maxRows).map((r) => clean(withPriority(r), 2000));
 
-  const pentest = kind === 'TECHNICAL' ? await gatherPentest(db, org, filters, period, findings) : undefined;
+  const pentest = kind === 'TECHNICAL' ? await gatherPentest(db, org, filters, period, findings, opts.reveal) : undefined;
   const progress = overview.trend.reduce((acc, p) => ({ opened: acc.opened + p.new, resolved: acc.resolved + p.resolved }), { opened: 0, resolved: 0 });
 
   const posture = !filters.project_id && !filters.environment && !filters.severity && !org.projectIds ? await orgPosture(db, org, nowIso) : undefined;
   return {
     posture,
+    sensitive: !!opts.reveal,
     kind,
     org: { id: org.orgId, name: orgRow?.name ?? org.orgId },
     filters,
@@ -352,7 +355,8 @@ export async function gatherReportData(
 }
 
 const PENTEST_EVIDENCE_FINDINGS = 300;
-async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, period: { from: string; to: string }, findings: FindingRow[]): Promise<PentestData> {
+async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, period: { from: string; to: string }, findings: FindingRow[],
+  reveal?: (sealed: string) => Promise<string>): Promise<PentestData> {
   const as = assetScope(org, f);
   const [assets, total, runs, orgRow, pending] = await Promise.all([
     db.prepare(`SELECT a.name, a.identifier, a.type, a.environment, a.verification_status, a.scope_status, p.name AS project_name,
@@ -386,11 +390,14 @@ async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, 
   const byId = new Map<string, FindingRow['evidence_items']>();
   for (let i = 0; i < fids.length; i += 90) {
     const part = fids.slice(i, i + 90);
-    const rows = (await db.prepare(`SELECT finding_id, kind, data, observed_at FROM finding_evidence WHERE org_id = ? ${f.run_id ? 'AND scan_run_id = ?' : ''} AND finding_id IN (${part.map(() => '?').join(',')})
-                                     ORDER BY observed_at DESC`).bind(org.orgId, ...(f.run_id ? [f.run_id] : []), ...part).all<{ finding_id: string; kind: string; data: string; observed_at: string }>()).results;
+    const rows = (await db.prepare(`SELECT finding_id, kind, data, data_full, observed_at FROM finding_evidence WHERE org_id = ? ${f.run_id ? 'AND scan_run_id = ?' : ''} AND finding_id IN (${part.map(() => '?').join(',')})
+                                     ORDER BY observed_at DESC`).bind(org.orgId, ...(f.run_id ? [f.run_id] : []), ...part).all<{ finding_id: string; kind: string; data: string; data_full: string | null; observed_at: string }>()).results;
     for (const r of rows) {
       const list = byId.get(r.finding_id) ?? [];
-      if (list.length < 2) list.push({ kind: r.kind, data: redact(r.data, 1500) ?? '', observed_at: r.observed_at });
+      if (list.length < 2) {
+        const full = reveal && r.data_full ? await reveal(r.data_full).catch(() => null) : null;
+        list.push({ kind: r.kind, data: redact(full ?? r.data, 1500, full !== null) ?? '', observed_at: r.observed_at });
+      }
       byId.set(r.finding_id, list);
     }
   }

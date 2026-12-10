@@ -213,7 +213,7 @@ function headerBlock(L: Layout, d: ReportData): void {
   L.gap(4);
   L.paragraph(`Thời điểm xuất: ${fmtTime(d.exported_at)}`, { size: 9, color: C.muted });
   L.paragraph(`Bộ lọc: ${filterSummary(d)}`, { size: 9, color: C.muted });
-  L.paragraph('Phân loại: Nội bộ — chứa thông tin bảo mật của doanh nghiệp. Bằng chứng đã được che thông tin nhạy cảm.', { size: 8.5, color: C.muted });
+  L.paragraph('Phân loại: Nội bộ — chứa thông tin bảo mật của doanh nghiệp. ' + (d.sensitive ? 'MẬT: bằng chứng hiển thị dữ liệu cá nhân thật, không gửi ra ngoài.' : 'Bằng chứng đã được che thông tin nhạy cảm.'), { size: 8.5, color: C.muted });
   L.gap(6);
 }
 
@@ -478,7 +478,8 @@ function cover(L: Layout, d: ReportData, reportId: string, overall: string): voi
   ], { size: 9 });
   L.gap(10);
   L.paragraph('Tài liệu chứa thông tin nhạy cảm về an ninh hệ thống của khách hàng. Không sao chép, phân phối ra bên ngoài khi chưa có sự đồng ý bằng văn bản. '
-    + 'Bằng chứng trong báo cáo đã được che các dữ liệu bí mật (mật khẩu, token, cookie, thông tin cá nhân).', { size: 8.5, color: C.muted });
+    + (d.sensitive ? 'BẢN MẬT: bằng chứng hiển thị dữ liệu cá nhân thật (email, số điện thoại, dãy số); chỉ mật khẩu, token và cookie được che. Bằng chứng của các lượt quét cũ có thể vẫn ở dạng đã che.'
+      : 'Bằng chứng trong báo cáo đã được che các dữ liệu bí mật (mật khẩu, token, cookie, thông tin cá nhân).'), { size: 8.5, color: C.muted });
 }
 
 export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
@@ -590,7 +591,7 @@ export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
     ['2. Mô hình hoá mối đe doạ', 'Xếp loại tài sản theo môi trường, mức độ quan trọng, mức phơi bày Internet; khớp công nghệ với lỗ hổng đang bị khai thác (CISA KEV).'],
     ['3. Phân tích lỗ hổng', 'Engine kiểm tra cấu hình web/TLS/email/DNS; engine runner (ZAP baseline, Nuclei bộ mẫu an toàn, TLS scan) khi được bật.'],
     ['4. Xác minh', 'Mỗi phát hiện có bằng chứng lưu kèm; độ tin cậy theo engine; quét lại xác nhận đã khắc phục (VERIFIED_FIXED) hoặc vẫn còn.'],
-    ['5. Báo cáo', 'Báo cáo này: phân loại rủi ro, bằng chứng đã che dữ liệu nhạy cảm, bước tái hiện chỉ đọc, khuyến nghị khắc phục.'],
+    ['5. Báo cáo', 'Báo cáo này: phân loại rủi ro, ' + (d.sensitive ? 'bằng chứng với dữ liệu thật' : 'bằng chứng đã che dữ liệu nhạy cảm') + ', bước tái hiện chỉ đọc, khuyến nghị khắc phục.'],
   ], { size: 8 });
   L.paragraph(`Engine được dùng trong kỳ: ${pt.engines.length ? pt.engines.map((e) => `${e.name}${e.current_version ? ` ${e.current_version}` : ''}`).join(', ') : 'không có dữ liệu'} (chi tiết ở Phụ lục A).`, { size: 9 });
 
@@ -642,7 +643,7 @@ export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
     L.paragraph(f.issue?.impact || [IMPACT_SEV[f.severity], f.category ? IMPACT_CAT[f.category] : null].filter(Boolean).join(' '), { size: 9 });
     L.heading('Các bước tái hiện (chỉ đọc)', 2);
     reproSteps(f).forEach((s2, k) => L.paragraph(`${k + 1}. ${s2}`, { size: 8.5 }));
-    L.heading('Bằng chứng (đã che dữ liệu nhạy cảm)', 2);
+    L.heading(d.sensitive ? 'Bằng chứng (dữ liệu thật)' : 'Bằng chứng (đã che dữ liệu nhạy cảm)', 2);
     L.paragraph(evidenceText(f), { size: 7.5, color: C.muted, maxLines: 18 });
     L.heading('Khuyến nghị khắc phục', 2);
     L.paragraph(f.issue?.fix || viPart(f.recommendation) || 'Khắc phục theo hướng dẫn của nhà cung cấp/tiêu chuẩn tham chiếu, sau đó dùng "Kiểm tra lại" để xác minh.', { size: 9 });

@@ -8,7 +8,7 @@ import { Button, Empty, F, FormError, Frame, Loadable, Notice, PageHead, Segment
 
 export function ReportsPage() {
   useDocTitle('nav.reports');
-  const { t, tx, fmtDateTime, fmtBytes, fmtDate } = useI18n();
+  const { t, tx, lang, fmtDateTime, fmtBytes, fmtDate } = useI18n();
   const org = useOrg();
   const toast = useToast();
   const q = useQuery<Report[] | { items: Report[] }>(`/orgs/${org.orgId}/reports`);
@@ -18,9 +18,12 @@ export function ReportsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [severity, setSeverity] = useState('');
+  const [real, setReal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const canExport = org.can('report.export');
+  const vi = lang === 'vi';
+  const offerReal = org.can('org.manage') && kind === 'TECHNICAL' && format === 'PDF';
 
   const filters = useMemo(() => {
     const f: Record<string, string | string[]> = {};
@@ -50,7 +53,7 @@ export function ReportsPage() {
   const create = async () => {
     setBusy(true); setErr(null);
     try {
-      await api(`/orgs/${org.orgId}/reports`, { body: { kind, format, filters } });
+      await api(`/orgs/${org.orgId}/reports`, { body: { kind, format, filters, ...(offerReal && real ? { sensitive: true } : {}) } });
       toast(t('rp.created'));
       q.reload();
     } catch (ex) { setErr(ex); } finally { setBusy(false); }
@@ -88,6 +91,19 @@ export function ReportsPage() {
                 <F label={t('common.from')} optional>{(id) => <input id={id} type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />}</F>
                 <F label={t('common.to')} optional>{(id) => <input id={id} type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />}</F>
               </div>
+              {org.can('org.manage') ? (
+                <div className="field"><span className="label">{vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'}</span>
+                  {offerReal ? (
+                    <>
+                      <Segmented label={vi ? 'Dữ liệu trong bằng chứng' : 'Data in the evidence'} value={real ? 'REAL' : 'MASKED'} onChange={(v) => setReal(v === 'REAL')}
+                        options={[{ value: 'MASKED', label: vi ? 'Che dữ liệu nhạy cảm' : 'Mask sensitive data' }, { value: 'REAL', label: vi ? 'Hiện dữ liệu thật' : 'Show real data' }]} />
+                      {real ? <p className="small muted" style={{ margin: 0 }}>{vi
+                        ? 'PDF sẽ hiện email, số điện thoại và dãy số thật tìm thấy khi quét. Mật khẩu, token và cookie vẫn được che. Chỉ chủ sở hữu và quản trị viên tải được; bằng chứng của các lượt quét cũ có thể vẫn bị che.'
+                        : 'The PDF will show the real e-mail addresses, phone numbers and long numbers found. Passwords, tokens and cookies stay masked. Only owners and administrators can download it; evidence from older scans may still be masked.'}</p> : null}
+                    </>
+                  ) : <p className="small muted" style={{ margin: 0 }}>{vi ? 'Chọn báo cáo kỹ thuật dạng PDF để có thể hiện dữ liệu thật.' : 'Choose the technical PDF to be able to show real data.'}</p>}
+                </div>
+              ) : null}
               <p className="small muted">{t('rp.filters')}: {describe(filters)}</p>
               <FormError error={err} />
               <div><Button variant="primary" icon="reports" busy={busy} onClick={create}>{t('rp.create')}</Button></div>
@@ -113,7 +129,7 @@ export function ReportsPage() {
                     <tbody>
                       {items.map((r) => (
                         <tr key={r.id}>
-                          <td data-label={t('rp.col.report')}><span className="row-title">{tx('rp.kind', r.kind)}</span> <Tag>{r.format}</Tag></td>
+                          <td data-label={t('rp.col.report')}><span className="row-title">{tx('rp.kind', r.kind)}</span> <Tag>{r.format}</Tag>{r.sensitive ? <> <Tag>{vi ? 'Dữ liệu thật' : 'Real data'}</Tag></> : null}</td>
                           <td data-label={t('rp.filters')} className="hide-sm">{describe(r.filters)}</td>
                           <td data-label={t('rp.col.created')}>{fmtDateTime(r.created_at)}{creator(r) ? <div className="row-sub">{creator(r)}</div> : null}</td>
                           <td data-label={t('rp.col.size')} className="hide-sm r num">{fmtBytes(r.bytes)}</td>

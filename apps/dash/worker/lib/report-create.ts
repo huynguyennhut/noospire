@@ -6,15 +6,20 @@ import { audit } from './audit';
 import { id, now } from './util';
 import { gatherReportData, buildCsv, type ReportFilters, type ReportKind } from './report-data';
 import { buildPdf } from './pdf';
+import { decryptString } from './crypto';
 import { putReport, deleteReports } from './report-store';
 import { enforceQuota, utcDayStart } from './quotas';
 const MAX_PDF_FINDINGS = 1500;
 const CONTENT_TYPE = { PDF: 'application/pdf', CSV: 'text/csv; charset=utf-8' } as const;
 const EXT = { PDF: 'pdf', CSV: 'csv' } as const;
-type StoredFilters = ReportFilters & { scope_project_ids: string[] | null };
+type StoredFilters = ReportFilters & { scope_project_ids: string[] | null; sensitive?: boolean };
 export async function createReport(env: Env, org: OrgContext, user: SessionUser, kind: ReportKind, format: 'PDF' | 'CSV', filters: ReportFilters,
-  options: { reportId?: string; progress?: (stage: string) => Promise<void> } = {}) {
+  options: { reportId?: string; sensitive?: boolean; progress?: (stage: string) => Promise<void> } = {}) {
   requirePerm(org, 'report.export');
+  if (options.sensitive) {
+    requirePerm(org, 'org.manage');
+    if (kind !== 'TECHNICAL' || format !== 'PDF') throw new HttpError(422, 'validation', 'Real data is only available in the technical PDF');
+  }
   if (filters.project_id) {
     requireProject(org, filters.project_id);
     const p = await env.DB.prepare('SELECT 1 AS ok FROM projects WHERE id = ? AND org_id = ?').bind(filters.project_id, org.orgId).first();
@@ -50,6 +55,7 @@ export async function createReport(env: Env, org: OrgContext, user: SessionUser,
   await options.progress?.('COLLECTING');
   const data = await gatherReportData(env.DB, org, kind, filters, {
     nowIso: createdAt, maxFindings: format === 'PDF' ? MAX_PDF_FINDINGS : undefined,
+    reveal: options.sensitive ? (x) => decryptString(env, x, `evidence:${org.orgId}`) : undefined,
   });
   await options.progress?.('RENDERING');
   const bytes = format === 'PDF' ? await buildPdf(data) : buildCsv(data);
@@ -61,7 +67,7 @@ export async function createReport(env: Env, org: OrgContext, user: SessionUser,
     contentType: CONTENT_TYPE[format],
     custom: { org_id: org.orgId, report_id: reportId, kind, format },
   });
-  const stored: StoredFilters = { ...data.filters, scope_project_ids: org.projectIds };
+  const stored: StoredFilters = { ...data.filters, scope_project_ids: org.projectIds, ...(options.sensitive ? { sensitive: true } : {}) };
   try {
     await env.DB.prepare(
       'INSERT INTO reports (id, org_id, kind, format, filters, r2_key, bytes, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -73,7 +79,7 @@ export async function createReport(env: Env, org: OrgContext, user: SessionUser,
   await audit(env.DB, {
     orgId: org.orgId, actor: `user:${user.id}`, actorLabel: user.email, action: 'report.export',
     objectType: 'report', objectId: reportId,
-    meta: { kind, format, filters: data.filters, bytes: bytes.byteLength },
+    meta: { kind, format, filters: data.filters, sensitive: !!options.sensitive, bytes: bytes.byteLength },
   });
   return { id: reportId, kind, format, bytes: bytes.byteLength, created_at: createdAt };
 }
