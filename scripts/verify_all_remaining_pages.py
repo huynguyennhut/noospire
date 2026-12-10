@@ -23,7 +23,7 @@ extra_pages = [
 print("=== VERIFYING REMAINING PAGES IN HEADLESS CHROME ===")
 all_clean = True
 for path, name in extra_pages:
-    url = f"https://noosforge-soc.pages.dev{path}"
+    url = f"https://noospire-soc.pages.dev{path}"
     driver.get(url)
     time.sleep(2)
     

@@ -1,4 +1,6 @@
 """Tool command lines stay inside the safe envelope."""
+import os
+
 import pytest
 
 from conftest import stub_resolver
@@ -50,7 +52,9 @@ def test_zap_argv_passive_only(monkeypatch):
     for forbidden in ("-j", "-a", "-c", "-u", "-n", "--hook", "-r", "-x"):
         assert forbidden not in argv
     assert argv[argv.index("-T") + 1] == "15" and int(argv[argv.index("-m") + 1]) <= 5
+    assert "--autooff" in argv  # without it ZAP fills in and submits forms on the customer's site
     z = argv[argv.index("-z") + 1]
+    assert "spider.postform=false" in z and "spider.processform=false" in z and "spider.requestwait=200" in z
     assert "dnsTtlSuccessfulQueries=-1" in z and "spider.thread=1" in z
 
 
@@ -60,3 +64,25 @@ def test_limits_clamped_to_manifest():
               limits={"rps": 1000, "max_minutes": 999, "max_requests": 10 ** 9}, config={})
     lim = eng.limits_for(job)
     assert lim.rps == 5 and lim.max_minutes == 15 and lim.max_requests == 3000
+
+
+def test_nuclei_cve_ids_use_the_separate_read_only_set(tmp_path, monkeypatch):
+    import pytest
+    from noospire_runner.engines.base import JobRejected
+    (tmp_path / "t-cve").mkdir()
+    (tmp_path / "t-cve" / "CVE-2026-1234.yaml").write_text("id: x")
+    eng = NucleiSafe()
+    monkeypatch.setattr(eng, "templates_dir", lambda: str(tmp_path / "t"))
+    c = ctx(config={"cve_ids": ["CVE-2026-1234", "CVE-2026-9999"]})
+    assert [os.path.basename(f) for f in eng.cve_templates(c)] == ["CVE-2026-1234.yaml"]
+    for bad in (["../../etc/passwd"], ["CVE-2026-1\n"], "CVE-2026-1234"):
+        with pytest.raises(JobRejected):
+            eng.cve_templates(ctx(config={"cve_ids": bad}))
+
+
+def test_curation_drops_anything_that_writes_or_signs_in():
+    from noospire_runner.engines.nuclei_curate import WRITES
+    for bad in ("  - method: POST\n", "    POST /login HTTP/1.1\n", "      - |\n        DELETE /x HTTP/1.1\n", "  Authorization: Basic YWRtaW4=\n"):
+        assert WRITES.search(bad), bad
+    for ok in ("  - method: GET\n", "    GET /a HTTP/1.1\n", "description: lets POST requests through\n"):
+        assert not WRITES.search(ok), ok

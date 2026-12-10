@@ -17,7 +17,7 @@ const React = require('../frontend/node_modules/react');
 const ReactDOMServer = require('../frontend/node_modules/react-dom/server');
 
 console.log('='.repeat(80));
-console.log('NOOSFORGE M6 REACT SSR & ADVERSARIAL DOM INJECTION HARNESS');
+console.log('NOOSPIRE M6 REACT SSR & ADVERSARIAL DOM INJECTION HARNESS');
 console.log('='.repeat(80));
 
 let passCount = 0;

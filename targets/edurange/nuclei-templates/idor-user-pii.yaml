@@ -1,0 +1,16 @@
+id: edurange-idor-user-pii
+info:
+  name: BOLA/IDOR - unauthenticated user PII and password hash
+  author: noospire
+  severity: high
+  tags: idor,bola,access-control
+http:
+  - method: GET
+    path: ["{{BaseURL}}/api/users/1"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["password_md5", "phone"]
+        condition: and

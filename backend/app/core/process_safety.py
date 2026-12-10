@@ -1,4 +1,4 @@
-"""Noosforge Sentinel Process Safety & Isolation Manager.
+"""Noospire Sentinel Process Safety & Isolation Manager.
 
 Enforces POSIX process isolation, safe execution environments, non-root execution checks,
 operating system resource bounds (RLIMIT_AS, RLIMIT_CPU, RLIMIT_NOFILE), and

@@ -125,14 +125,14 @@ export function UsersPage() {
   };
   const q = useQuery<Page<UserRow>>('/admin/users' + qs({ q: qParam, disabled, page, size: SIZE }));
 
-  const action = (kind: 'disable' | 'enable' | 'revoke', u: UserRow) => setReq({
+  const action = (kind: 'disable' | 'enable' | 'revoke' | 'verifyEmail', u: UserRow) => setReq({
     title: t(`user.${kind}Title`, { name: u.name }),
     body: t(`user.${kind}Body`),
-    mode: kind === 'disable' ? 'reason' : 'note',
-    danger: kind !== 'enable',
+    mode: kind === 'disable' || kind === 'verifyEmail' ? 'reason' : 'note',
+    danger: kind === 'disable' || kind === 'revoke',
     confirmLabel: t(`user.${kind}`),
     run: async (reason) => {
-      const path = kind === 'revoke' ? 'revoke-sessions' : kind;
+      const path = kind === 'revoke' ? 'revoke-sessions' : kind === 'verifyEmail' ? 'verify-email' : kind;
       await api(`/admin/users/${encodeURIComponent(u.id)}/${path}`, { body: reason ? { reason } : {} });
       toast(t(`user.done.${kind}`, { name: u.name }));
       q.reload();
@@ -193,6 +193,7 @@ export function UsersPage() {
                             </td>
                             <td data-label={t('common.status')}>
                               {u.disabled_at ? <Pill tone="bad">{t('user.disabled')}</Pill> : <Pill tone="ok">{t('user.active')}</Pill>}
+                              {u.email_unverified ? <> <Pill tone="wait">{t('user.emailUnverified')}</Pill></> : null}
                             </td>
                             <td data-label={t('user.lastSeen')}><span title={fmtDateTime(u.last_seen_at)}>{fmtRelative(u.last_seen_at)}</span></td>
                             <td className="r">
@@ -201,6 +202,7 @@ export function UsersPage() {
                                   {u.disabled_at
                                     ? <Guard>{(dis) => <Button size="sm" icon="check" disabled={dis} onClick={() => action('enable', u)}>{t('user.enable')}</Button>}</Guard>
                                     : <Guard>{(dis) => <Button size="sm" variant="danger" icon="lock" disabled={dis} onClick={() => action('disable', u)}>{t('user.disable')}</Button>}</Guard>}
+                                  {u.email_unverified ? <Guard>{(dis) => <Button size="sm" icon="check" disabled={dis} onClick={() => action('verifyEmail', u)}>{t('user.verifyEmail')}</Button>}</Guard> : null}
                                   <Guard>{(dis) => <Button size="sm" variant="ghost" icon="logout" disabled={dis} onClick={() => action('revoke', u)}>{t('user.revoke')}</Button>}</Guard>
                                 </div>
                               )}

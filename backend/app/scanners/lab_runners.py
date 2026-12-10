@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from backend.app.core.ssrf import SSRFProtector
 from backend.app.schemas.common import AssetType, FindingSeverity
 from backend.app.schemas.finding import NormalizedFindingCreate
 
@@ -92,16 +93,23 @@ class NucleiLabRunner:
         findings: List[NormalizedFindingCreate] = []
         base_url = target_url.rstrip("/")
 
-        async with httpx.AsyncClient(timeout=8.0, verify=False, follow_redirects=True) as client:
-            for tmpl in self.TEMPLATES:
-                url = base_url + tmpl["path"]
-                req_headers = tmpl.get("headers", {})
+        for tmpl in self.TEMPLATES:
+            url = base_url + tmpl["path"]
+            req_headers = tmpl.get("headers", {})
 
-                if log_callback:
-                    await log_callback("nuclei", f"Evaluating template [{tmpl['id']}] against {url}")
+            if log_callback:
+                await log_callback("nuclei", f"Evaluating template [{tmpl['id']}] against {url}")
 
-                try:
-                    resp = await client.request(tmpl["method"], url, headers=req_headers)
+            try:
+                # Use SSRF-validated client with strict TLS verification and no unbounded redirects
+                async with SSRFProtector.create_safe_client(
+                    target_url=url,
+                    allow_private=False,
+                    timeout=8.0,
+                    verify_tls=True,
+                    headers=req_headers,
+                ) as client:
+                    resp = await client.request(tmpl["method"], url)
                     body_text = resp.text
 
                     matched = False
@@ -157,9 +165,9 @@ class NucleiLabRunner:
                                 f"[FOUND] {tmpl['name']} at {url} (Severity: {tmpl['severity'].value})"
                             )
 
-                except Exception as e:
-                    if log_callback:
-                        await log_callback("nuclei", f"[DEBUG] Probe for {tmpl['id']} skipped/failed: {str(e)}")
+            except Exception as e:
+                if log_callback:
+                    await log_callback("nuclei", f"[DEBUG] Probe for {tmpl['id']} skipped/failed: {str(e)}")
 
         return findings
 
@@ -180,12 +188,18 @@ class ZAPLabRunner:
         findings: List[NormalizedFindingCreate] = []
         base_url = target_url.rstrip("/")
 
-        async with httpx.AsyncClient(timeout=10.0, verify=False, follow_redirects=True) as client:
-            # 1. Passive Header & Configuration Audit
-            if log_callback:
-                await log_callback("zap", f"Executing passive baseline web audit on {target_url}")
+        # 1. Passive Header & Configuration Audit
+        if log_callback:
+            await log_callback("zap", f"Executing passive baseline web audit on {target_url}")
 
-            try:
+        try:
+            # Use SSRF-validated client with strict TLS verification and no unbounded redirects
+            async with SSRFProtector.create_safe_client(
+                target_url=target_url,
+                allow_private=False,
+                timeout=10.0,
+                verify_tls=True,
+            ) as client:
                 resp = await client.get(target_url)
                 headers_lower = {k.lower(): v for k, v in resp.headers.items()}
                 headers_text = "\r\n".join(f"{k}: {v}" for k, v in resp.headers.items())
@@ -295,11 +309,11 @@ class ZAPLabRunner:
                         )
                     )
 
-            except Exception as e:
-                if log_callback:
-                    await log_callback("zap", f"[WARN] Passive audit probe encountered error: {str(e)}")
+        except Exception as e:
+            if log_callback:
+                await log_callback("zap", f"[WARN] Passive audit probe encountered error: {str(e)}")
 
-            # 2. Active Probing (Strictly Gated to DEEP_ACTIVE Profile)
+        # 2. Active Probing (Strictly Gated to DEEP_ACTIVE Profile)
             if profile == "DEEP_ACTIVE":
                 if log_callback:
                     await log_callback("zap", "Authorized DEEP_ACTIVE mode: launching active SQLi and XSS probes")
@@ -326,35 +340,42 @@ class ZAPLabRunner:
                 for endpoint, param in test_endpoints:
                     probe_url = f"{endpoint}?{param}={sqli_payload}"
                     try:
-                        resp = await client.get(probe_url)
-                        for pattern in sql_error_patterns:
-                            match = re.search(pattern, resp.text, re.IGNORECASE)
-                            if match:
-                                findings.append(
-                                    NormalizedFindingCreate(
-                                        asset_id=asset_id,
-                                        scan_id=scan_id,
-                                        scanner_engine="zap",
-                                        scanner_rule_id="40018",
-                                        title="SQL Injection - Error Based Probing",
-                                        description=f"SQL injection error signature '{match.group(0)}' was returned when submitting payload to parameter '{param}'.",
-                                        severity=FindingSeverity.HIGH,
-                                        original_severity="High",
-                                        cwe_id="CWE-89",
-                                        target_location=probe_url,
-                                        target_component=param,
-                                        evidence={
-                                            "request": f"GET {probe_url} HTTP/1.1",
-                                            "response": resp.text[:1024],
-                                            "matched_content": match.group(0),
-                                            "parameter": param,
-                                            "raw_payload": sqli_payload,
-                                        },
-                                        remediation="Use parameterized queries (prepared statements) or an ORM to prevent SQL injection.",
-                                        references=["https://owasp.org/www-community/attacks/SQL_Injection"],
+                        # Use SSRF-validated client with strict TLS verification for each probe
+                        async with SSRFProtector.create_safe_client(
+                            target_url=probe_url,
+                            allow_private=False,
+                            timeout=10.0,
+                            verify_tls=True,
+                        ) as probe_client:
+                            resp = await probe_client.get(probe_url)
+                            for pattern in sql_error_patterns:
+                                match = re.search(pattern, resp.text, re.IGNORECASE)
+                                if match:
+                                    findings.append(
+                                        NormalizedFindingCreate(
+                                            asset_id=asset_id,
+                                            scan_id=scan_id,
+                                            scanner_engine="zap",
+                                            scanner_rule_id="40018",
+                                            title="SQL Injection - Error Based Probing",
+                                            description=f"SQL injection error signature '{match.group(0)}' was returned when submitting payload to parameter '{param}'.",
+                                            severity=FindingSeverity.HIGH,
+                                            original_severity="High",
+                                            cwe_id="CWE-89",
+                                            target_location=probe_url,
+                                            target_component=param,
+                                            evidence={
+                                                "request": f"GET {probe_url} HTTP/1.1",
+                                                "response": resp.text[:1024],
+                                                "matched_content": match.group(0),
+                                                "parameter": param,
+                                                "raw_payload": sqli_payload,
+                                            },
+                                            remediation="Use parameterized queries (prepared statements) or an ORM to prevent SQL injection.",
+                                            references=["https://owasp.org/www-community/attacks/SQL_Injection"],
+                                        )
                                     )
-                                )
-                                break
+                                    break
                     except Exception:
                         pass
 
@@ -363,32 +384,39 @@ class ZAPLabRunner:
                 for endpoint, param in test_endpoints:
                     probe_url = f"{endpoint}?{param}={xss_canary}"
                     try:
-                        resp = await client.get(probe_url)
-                        if xss_canary in resp.text:
-                            findings.append(
-                                NormalizedFindingCreate(
-                                    asset_id=asset_id,
-                                    scan_id=scan_id,
-                                    scanner_engine="zap",
-                                    scanner_rule_id="40012",
-                                    title="Reflected Cross-Site Scripting (XSS)",
-                                    description=f"The parameter '{param}' reflects unescaped user input into the HTML body.",
-                                    severity=FindingSeverity.HIGH,
-                                    original_severity="High",
-                                    cwe_id="CWE-79",
-                                    target_location=probe_url,
-                                    target_component=param,
-                                    evidence={
-                                        "request": f"GET {probe_url} HTTP/1.1",
-                                        "response": resp.text[:1024],
-                                        "matched_content": xss_canary,
-                                        "parameter": param,
-                                        "raw_payload": xss_canary,
-                                    },
-                                    remediation="Contextually encode all user-supplied input prior to rendering into HTML documents.",
-                                    references=["https://owasp.org/www-community/attacks/xss/"],
+                        # Use SSRF-validated client with strict TLS verification for each probe
+                        async with SSRFProtector.create_safe_client(
+                            target_url=probe_url,
+                            allow_private=False,
+                            timeout=10.0,
+                            verify_tls=True,
+                        ) as probe_client:
+                            resp = await probe_client.get(probe_url)
+                            if xss_canary in resp.text:
+                                findings.append(
+                                    NormalizedFindingCreate(
+                                        asset_id=asset_id,
+                                        scan_id=scan_id,
+                                        scanner_engine="zap",
+                                        scanner_rule_id="40012",
+                                        title="Reflected Cross-Site Scripting (XSS)",
+                                        description=f"The parameter '{param}' reflects unescaped user input into the HTML body.",
+                                        severity=FindingSeverity.HIGH,
+                                        original_severity="High",
+                                        cwe_id="CWE-79",
+                                        target_location=probe_url,
+                                        target_component=param,
+                                        evidence={
+                                            "request": f"GET {probe_url} HTTP/1.1",
+                                            "response": resp.text[:1024],
+                                            "matched_content": xss_canary,
+                                            "parameter": param,
+                                            "raw_payload": xss_canary,
+                                        },
+                                        remediation="Contextually encode all user-supplied input prior to rendering into HTML documents.",
+                                        references=["https://owasp.org/www-community/attacks/xss/"],
+                                    )
                                 )
-                            )
                     except Exception:
                         pass
 

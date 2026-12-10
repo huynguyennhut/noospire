@@ -550,3 +550,29 @@ details.more .table th, details.more .table td { padding: 6px 12px; }
 .mail-body { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 12px; background: var(--sunk); border-radius: 8px; font-size: 13px; }
 .pad-sm { padding: 12px 16px; }
 @media (max-width: 560px) { .recovery-grid { grid-template-columns: 1fr; } }
+
+/* 0017 */
+.kv { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
+.kv dt { color: var(--ink-3); }
+.kv dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) { .kv { grid-template-columns: 1fr; } .kv dt { margin-top: 6px; } }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 56px; }
+.bars > span { flex: 1; min-width: 4px; background: var(--ink-3); opacity: .55; border-radius: 2px 2px 0 0; }
+.bars > span:hover { opacity: 1; }
+
+/* 0018 — bot keys dialog, bot users / request log */
+.key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.key-form .field { margin: 0; min-width: 0; }
+.key-form-btn { padding-bottom: 1px; }
+@media (max-width: 640px) { .key-form { grid-template-columns: 1fr; } }
+.key-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.key-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.key-item.is-revoked { opacity: .6; }
+.key-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.key-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.key-actions { grid-column: 2; grid-row: 1; display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .key-item { grid-template-columns: 1fr; } .key-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filter-row .select { width: auto; min-width: 160px; max-width: 100%; }
+.outcome-ok { color: var(--ink-3); }
+.tag-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 4px; font-size: 14px; line-height: 1; }

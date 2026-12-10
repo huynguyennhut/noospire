@@ -1,8 +1,8 @@
-# NOOSFORGE Security Intelligence — Test Infrastructure & Quality Assurance Specification
+# NOOSPIRE Security Intelligence — Test Infrastructure & Quality Assurance Specification
 
 ## 1. Testing Philosophy & Quality Engineering Principles
 
-NOOSFORGE Security Intelligence operates under a mission-critical, enterprise cybersecurity mandate for assessing the Empire education ecosystem (`*.empire.edu.vn`). The testing infrastructure is designed around strict, non-negotiable engineering principles that eliminate false confidence, prevent regressions, and guarantee defensive robustness:
+NOOSPIRE Security Intelligence operates under a mission-critical, enterprise cybersecurity mandate for assessing the Empire education ecosystem (`*.empire.edu.vn`). The testing infrastructure is designed around strict, non-negotiable engineering principles that eliminate false confidence, prevent regressions, and guarantee defensive robustness:
 
 ### 1.1. Opaque-Box & Requirement-Driven Architecture
 - **Black-Box / Opaque-Box Contracts**: Every test interacts with the platform strictly across public API interfaces (`/api/v1/*`), CLI harnesses, and client contracts without mocking internal business logic, database transactions, or scanner engines.

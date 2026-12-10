@@ -1,0 +1,15 @@
+id: edurange-debug-config-leak
+info:
+  name: Debug endpoint leaks secrets
+  author: noospire
+  severity: high
+  tags: misconfig,debug
+http:
+  - method: GET
+    path: ["{{BaseURL}}/api/debug/config"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["jwt_secret"]

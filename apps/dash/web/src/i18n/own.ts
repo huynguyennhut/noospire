@@ -66,7 +66,7 @@ export const ownVi = {
   'scope.st.OUT_OF_SCOPE': 'Ngoài phạm vi',
   'scope.title': 'Duyệt phạm vi',
   'scope.lede': 'Những tên miền con hệ thống tìm thấy. Chỉ những mục bạn đưa vào phạm vi mới được kiểm tra bảo mật.',
-  'scope.explain': 'Đưa vào phạm vi nghĩa là bạn xác nhận đây là hệ thống của tổ chức và đồng ý cho NoosPire kiểm tra theo gói bạn chọn. Loại khỏi phạm vi nghĩa là không bao giờ kiểm tra mục đó (ví dụ: dịch vụ của bên thứ ba).',
+  'scope.explain': 'Đưa vào phạm vi nghĩa là bạn xác nhận đây là hệ thống của doanh nghiệp và đồng ý cho NoosPire kiểm tra theo gói bạn chọn. Loại khỏi phạm vi nghĩa là không bao giờ kiểm tra mục đó (ví dụ: dịch vụ của bên thứ ba).',
   'scope.approve': 'Đưa vào phạm vi ({n})',
   'scope.reject': 'Loại khỏi phạm vi ({n})',
   'scope.selectAll': 'Chọn tất cả',

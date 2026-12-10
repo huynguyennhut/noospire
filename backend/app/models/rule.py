@@ -1,6 +1,6 @@
 """SQLAlchemy models for Detection Rules, Test Fixtures, and Review Lifecycle Auditing.
 
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

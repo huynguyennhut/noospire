@@ -10,7 +10,7 @@ Endpoints:
 - POST /api/v1/rules/test
 - POST /api/v1/rules/{id}/test
 - POST /api/v1/rules/{id}/lifecycle
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

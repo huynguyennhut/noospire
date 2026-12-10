@@ -8,6 +8,7 @@ import { hashPassword, verifyPassword } from '../../lib/auth';
 import { addHours, id, now, parseJson, safeEqual, sha256Hex } from '../../lib/util';
 import { b64urlEncode, decryptString, encryptString, requireDataKey } from '../../lib/crypto';
 import { generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, otpauthUri, verifyTotp } from '../../lib/totp';
+import { consumeHandoff, issueHandoff, planeUrl } from '../../lib/sso';
 import { newChallenge, rpFrom, verifyAssertion, verifyRegistration, type AssertionInput, type RegistrationInput } from '../../lib/webauthn';
 import {
   CSRF_HEADER, STEP_UP_MINUTES, createAdminSession, destroyAdminSession, mfaOptional, peekAdminSession, platformAudit,
@@ -93,6 +94,38 @@ r.get('/me', requireAdmin, async (c) => {
       optional: mfaOptional(c.env),
     },
   });
+});
+
+/* ======================= Unified sign-in (0014) ======================= */
+// POST /sso       (public) {code}: a code minted by the dash for a signed-in platform admin → admin session.
+//                 Same rules as a password login: platform_admins role, not disabled, and MFA still required next.
+// POST /sso/dash  (admin session, MFA done) → one-time URL that opens the tenant dash signed in as the same user.
+r.post('/sso', async (c) => {
+  const b = parseWith(z.object({ code: z.string().trim().max(64) }).strict(), await readJsonBody(c.req, 1024));
+  const db = c.env.DB;
+  const uid = await consumeHandoff(db, b.code, 'ADMIN');
+  const row = uid ? await db.prepare(
+    `SELECT u.id, u.email, u.name, u.disabled_at, p.role FROM users u JOIN platform_admins p ON p.user_id = u.id WHERE u.id = ?`,
+  ).bind(uid).first<{ id: string; email: string; name: string; disabled_at: string | null; role: AdminRole }>() : null;
+  if (!row || row.disabled_at) {
+    await platformAudit(db, { admin: null, action: 'admin.login_failed', objectType: 'sso', objectId: uid ?? 'invalid', meta: { via: 'sso' } });
+    throw new HttpError(401, 'invalid_code', 'The sign-in link is invalid or has expired');
+  }
+  const { csrf } = await createAdminSession(c, row.id);
+  const admin = { id: row.id, email: row.email, name: row.name, role: row.role };
+  await platformAudit(db, { admin, action: 'admin.sso_login', objectType: 'user', objectId: row.id, meta: { from: 'DASH' } });
+  const m = await mfaInfo(db, row.id);
+  return c.json({
+    admin, csrf, mfa_required: m.totpEnabled, mfa_enroll_required: !m.totpEnabled,
+    methods: { totp: m.totpEnabled, passkey: m.passkeys > 0, recovery: m.recoveryLeft > 0 }, mfa_optional: mfaOptional(c.env),
+  });
+});
+
+r.post('/sso/dash', requireAdmin, async (c) => {
+  const admin = c.get('admin');
+  const h = await issueHandoff(c.env.DB, admin.id, 'DASH');
+  await platformAudit(c.env.DB, { admin, action: 'admin.sso_issue', objectType: 'user', objectId: admin.id, meta: { plane: 'DASH' } });
+  return c.json({ url: planeUrl(c.env.DASH_URL, '', `/sso#code=${h.code}`), expires_at: h.expires_at });
 });
 
 /* ======================= MFA (identity) ======================= */

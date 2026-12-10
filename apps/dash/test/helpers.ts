@@ -114,7 +114,7 @@ export async function seedOrg(label: string, settings: Record<string, unknown> =
   const tag = uid('x').slice(2).toLowerCase().replace(/[^a-z0-9]/g, '');
   const orgId = uid('org');
   const slug = `${label}-${tag}`;
-  const name = `Tổ chức thử ${label} (test)`;
+  const name = `Doanh nghiệp thử ${label} (test)`;
   const t = iso();
   const st = (sql: string, ...b: unknown[]) => E.DB.prepare(sql).bind(...b);
   const fullSettings = { default_due_days: { CRITICAL: 7, HIGH: 14, MEDIUM: 30, LOW: 90, INFO: 180 }, auditor_can_export: false, ...settings };

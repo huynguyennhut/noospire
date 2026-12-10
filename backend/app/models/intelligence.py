@@ -1,6 +1,6 @@
 """SQLAlchemy models for Threat Intelligence and Vulnerability Correlation.
 
-Conforms to Noosforge Sentinel R3 & R4 specifications.
+Conforms to Noospire Sentinel R3 & R4 specifications.
 """
 
 from __future__ import annotations

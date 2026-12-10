@@ -1,28 +1,27 @@
 // OWNER: reports agent (round 1), tenant agent (round 2: per-day export quota). Report export (PDF/CSV → private R2) and authorized download.
-import { deleteReports, getReport, putReport } from '../lib/report-store';
+import { getReport } from '../lib/report-store';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, OrgContext } from '../lib/types';
 import { SEVERITIES } from '../lib/types';
-import { can, requirePerm, requireProject } from '../lib/rbac';
+import { can, requirePerm } from '../lib/rbac';
 import { HttpError, notFound } from '../lib/errors';
 import { audit } from '../lib/audit';
-import { id, now, parseJson } from '../lib/util';
-import { ENVIRONMENTS, buildCsv, gatherReportData, type ReportFilters } from '../lib/report-data';
-import { buildPdf } from '../lib/pdf';
-import { enforceQuota, utcDayStart } from '../lib/quotas';
+import { parseJson } from '../lib/util';
+import { ENVIRONMENTS, type ReportFilters } from '../lib/report-data';
+import { createReport } from '../lib/report-create';
 
 const r = new Hono<AppEnv>();
 
 const MAX_BODY = 16 * 1024;
-/** PDF rendering is CPU-bound in Workers; the technical PDF lists at most this many findings (CSV: 5000). */
-const MAX_PDF_FINDINGS = 300;
 
 const Body = z.object({
   kind: z.enum(['EXECUTIVE', 'TECHNICAL']),
   format: z.enum(['PDF', 'CSV']),
   filters: z.object({
     project_id: z.string().min(1).max(64).optional(),
+    asset_id: z.string().min(1).max(64).optional(),
+    run_id: z.string().min(1).max(64).optional(),
     environment: z.enum(ENVIRONMENTS as [string, ...string[]]).optional(),
     from: z.string().min(1).max(40).optional(),
     to: z.string().min(1).max(40).optional(),
@@ -45,8 +44,8 @@ interface ReportRow {
 interface StoredFilters extends ReportFilters { scope_project_ids?: string[] | null }
 
 /** A project-scoped member may only see reports generated within their own project scope. */
-function withinScope(org: OrgContext, row: ReportRow, userId: string): boolean {
-  if (org.projectIds === null || row.created_by === userId) return true;
+function withinScope(org: OrgContext, row: ReportRow): boolean {
+  if (org.projectIds === null) return true;
   const f = parseJson<StoredFilters>(row.filters, {});
   const scope = f.project_id ? [f.project_id] : f.scope_project_ids;
   return Array.isArray(scope) && scope.every((p) => org.projectIds!.includes(p));
@@ -70,47 +69,14 @@ r.post('/', async (c) => {
   const pf = parsed.data.filters;
   const filters: ReportFilters = {
     project_id: pf.project_id,
+    asset_id: pf.asset_id,
+    run_id: pf.run_id,
     environment: pf.environment as ReportFilters['environment'],
     from: pf.from,
     to: pf.to,
     severity: pf.severity ? ([] as string[]).concat(pf.severity) as ReportFilters['severity'] : undefined,
   };
-  if (filters.project_id) {
-    requireProject(org, filters.project_id);
-    const p = await c.env.DB.prepare('SELECT 1 AS ok FROM projects WHERE id = ? AND org_id = ?').bind(filters.project_id, org.orgId).first();
-    if (!p) throw notFound();
-  }
-
-  const createdAt = now();
-  const today = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE org_id = ? AND created_at >= ?')
-    .bind(org.orgId, utcDayStart(createdAt)).first<{ n: number }>();
-  enforceQuota('quota_reports', org.limits.max_reports_per_day, today?.n ?? 0);
-  const data = await gatherReportData(c.env.DB, org, kind, filters, {
-    nowIso: createdAt, maxFindings: format === 'PDF' ? MAX_PDF_FINDINGS : undefined,
-  });
-  const bytes = format === 'PDF' ? await buildPdf(data) : buildCsv(data);
-
-  const reportId = id('rpt');
-  const key = `orgs/${org.orgId}/reports/${reportId}.${EXT[format]}`;
-  await putReport(c.env, key, org.orgId, bytes, {
-    contentType: CONTENT_TYPE[format],
-    custom: { org_id: org.orgId, report_id: reportId, kind, format },
-  });
-  const stored: StoredFilters = { ...data.filters, scope_project_ids: org.projectIds };
-  try {
-    await c.env.DB.prepare(
-      'INSERT INTO reports (id, org_id, kind, format, filters, r2_key, bytes, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-    ).bind(reportId, org.orgId, kind, format, JSON.stringify(stored), key, bytes.byteLength, user.id, createdAt).run();
-  } catch (e) {
-    await deleteReports(c.env, [key]);
-    throw e;
-  }
-  await audit(c.env.DB, {
-    orgId: org.orgId, actor: `user:${user.id}`, actorLabel: user.email, action: 'report.export',
-    objectType: 'report', objectId: reportId,
-    meta: { kind, format, filters: data.filters, bytes: bytes.byteLength },
-  });
-  return c.json({ id: reportId, kind, format, bytes: bytes.byteLength, created_at: createdAt }, 201);
+  return c.json(await createReport(c.env, org, user, kind, format, filters), 201);
 });
 
 r.get('/', async (c) => {
@@ -127,7 +93,7 @@ r.get('/', async (c) => {
        FROM reports r LEFT JOIN users u ON u.id = r.created_by
       WHERE ${where} ORDER BY r.created_at DESC LIMIT 1000`,
   ).bind(...binds).all<ReportRow>();
-  const visible = results.filter((row) => withinScope(org, row, user.id));
+  const visible = results.filter((row) => withinScope(org, row));
   const items = visible.slice((page - 1) * size, page * size).map((row) => {
     const { scope_project_ids: _s, ...filters } = parseJson<StoredFilters>(row.filters, {});
     return {
@@ -146,7 +112,7 @@ r.get('/:id/download', async (c) => {
   const row = await c.env.DB.prepare(
     'SELECT id, org_id, kind, format, filters, r2_key, bytes, created_by, created_at FROM reports WHERE id = ? AND org_id = ?',
   ).bind(c.req.param('id'), org.orgId).first<ReportRow>();
-  if (!row || row.org_id !== org.orgId || !withinScope(org, row, user.id)) throw notFound();
+  if (!row || row.org_id !== org.orgId || !withinScope(org, row)) throw notFound();
   if (!mayDownload(org, row, user.id)) throw new HttpError(403, 'forbidden', 'Missing permission: report.export');
   const prefix = `orgs/${org.orgId}/reports/`;
   if (!row.r2_key.startsWith(prefix) || row.r2_key.slice(prefix.length) !== `${row.id}.${EXT[row.format]}`) throw notFound();

@@ -329,7 +329,7 @@ async def test_report_formats_parse_validate_and_escape(client, owner):
     assert js["executive_summary"]["open_total"] == 4 and len(js["findings"]) == 4
 
 
-# --------------------------------------------------------------------------- packaging: legacy DB, backup
+# --------------------------------------------------------------------------- packaging: legacy DB, backup (synthetic fixture)
 
 LEGACY_DB = ROOT / "noospire.db"
 
@@ -361,3 +361,310 @@ def test_legacy_database_upgrades_in_place_and_backup_restores():
     r = subprocess.run([py, "-m", "backend.app.cli", "restore-check", "--backup", str(out)], cwd=str(ROOT), env=env,
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# --------------------------------------------------------------------------- synthetic migration fixture (replaces real-DB-copy test)
+
+LEGACY_SCHEMA_SQL = """
+-- Legacy schema before auto-migrations (simplified core tables)
+CREATE TABLE users (
+    id CHAR(36) PRIMARY KEY,
+    username VARCHAR(128) NOT NULL UNIQUE,
+    hashed_password VARCHAR(256) NOT NULL,
+    role VARCHAR(64) DEFAULT 'VIEWER',
+    is_active BOOLEAN DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE organizations (
+    id CHAR(36) PRIMARY KEY,
+    name VARCHAR(256) NOT NULL,
+    slug VARCHAR(128) NOT NULL UNIQUE,
+    plan VARCHAR(32) DEFAULT 'free',
+    is_active BOOLEAN DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE assets (
+    id CHAR(36) PRIMARY KEY,
+    name VARCHAR(256) NOT NULL,
+    asset_type VARCHAR(32) NOT NULL,
+    locator VARCHAR(512) NOT NULL,
+    status VARCHAR(32) DEFAULT 'ACTIVE',
+    criticality VARCHAR(32) DEFAULT 'MEDIUM',
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE scans (
+    id CHAR(36) PRIMARY KEY,
+    asset_id CHAR(36) REFERENCES assets(id),
+    profile VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP
+);
+
+CREATE TABLE findings (
+    id CHAR(36) PRIMARY KEY,
+    scan_id CHAR(36) REFERENCES scans(id),
+    asset_id CHAR(36) REFERENCES assets(id),
+    scanner_engine VARCHAR(64) NOT NULL,
+    scanner_rule_id VARCHAR(128) NOT NULL,
+    title VARCHAR(512) NOT NULL,
+    description TEXT,
+    severity VARCHAR(32) NOT NULL,
+    cwe_id VARCHAR(32),
+    target_location VARCHAR(512),
+    evidence JSON DEFAULT '{}',
+    remediation TEXT,
+    refs JSON DEFAULT '[]',
+    state VARCHAR(32) DEFAULT 'OPEN',
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE baselines (
+    id CHAR(36) PRIMARY KEY,
+    asset_id CHAR(36) REFERENCES assets(id),
+    finding_id CHAR(36) REFERENCES findings(id),
+    rule_id VARCHAR(128) NOT NULL,
+    expires_at TIMESTAMP,
+    reason TEXT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE schedules (
+    id CHAR(36) PRIMARY KEY,
+    asset_id CHAR(36) REFERENCES assets(id),
+    profile VARCHAR(32) NOT NULL,
+    cron_expr VARCHAR(128) NOT NULL,
+    timezone VARCHAR(64) DEFAULT 'UTC',
+    is_active BOOLEAN DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE capacity_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    max_concurrent_scans INTEGER DEFAULT 2,
+    max_concurrent_assets INTEGER DEFAULT 10,
+    scan_timeout_seconds INTEGER DEFAULT 3600,
+    updated_at TIMESTAMP NOT NULL
+);
+INSERT INTO capacity_settings (id, updated_at) VALUES (1, datetime('now'));
+
+CREATE TABLE checklists (
+    id CHAR(36) PRIMARY KEY,
+    asset_id CHAR(36) REFERENCES assets(id),
+    name VARCHAR(256) NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE checklist_items (
+    id CHAR(36) PRIMARY KEY,
+    checklist_id CHAR(36) REFERENCES checklists(id),
+    rule_id VARCHAR(128) NOT NULL,
+    title VARCHAR(512) NOT NULL,
+    description TEXT,
+    severity VARCHAR(32) NOT NULL,
+    order_index INTEGER DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE checklist_results (
+    id CHAR(36) PRIMARY KEY,
+    checklist_id CHAR(36) REFERENCES checklists(id),
+    item_id CHAR(36) REFERENCES checklist_items(id),
+    status VARCHAR(32) NOT NULL,
+    evidence JSON DEFAULT '{}',
+    assessed_at TIMESTAMP,
+    assessed_by CHAR(36),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    refs JSON DEFAULT '[]'
+);
+
+CREATE TABLE api_keys (
+    id CHAR(36) PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    key_hash VARCHAR(256) NOT NULL,
+    key_prefix VARCHAR(16) NOT NULL,
+    scopes JSON DEFAULT '[]',
+    expires_at TIMESTAMP,
+    last_used_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE rules (
+    id CHAR(36) PRIMARY KEY,
+    rule_id VARCHAR(128) NOT NULL UNIQUE,
+    title VARCHAR(512) NOT NULL,
+    description TEXT,
+    severity VARCHAR(32) NOT NULL,
+    category VARCHAR(64),
+    refs JSON DEFAULT '[]',
+    remediation TEXT,
+    enabled BOOLEAN DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE intelligence_items (
+    id CHAR(36) PRIMARY KEY,
+    source VARCHAR(64) NOT NULL,
+    external_id VARCHAR(128) NOT NULL,
+    title VARCHAR(512) NOT NULL,
+    description TEXT,
+    severity VARCHAR(32),
+    cvss_score REAL,
+    cve_ids JSON DEFAULT '[]',
+    cwe_ids JSON DEFAULT '[]',
+    affected_products JSON DEFAULT '[]',
+    refs JSON DEFAULT '[]',
+    published_at TIMESTAMP,
+    fetched_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE events (
+    id CHAR(36) PRIMARY KEY,
+    event_type VARCHAR(128) NOT NULL,
+    aggregate_id CHAR(36),
+    aggregate_type VARCHAR(64),
+    payload JSON DEFAULT '{}',
+    occurred_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE notifications (
+    id CHAR(36) PRIMARY KEY,
+    organization_id CHAR(36) REFERENCES organizations(id),
+    user_id CHAR(36) REFERENCES users(id),
+    channel_type VARCHAR(32) NOT NULL,
+    target VARCHAR(512) NOT NULL,
+    event_filter JSON DEFAULT '[]',
+    is_active BOOLEAN DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE notification_events (
+    id CHAR(36) PRIMARY KEY,
+    notification_id CHAR(36) REFERENCES notifications(id),
+    subject VARCHAR(512) NOT NULL,
+    body TEXT NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    attempts INTEGER DEFAULT 0,
+    last_error TEXT,
+    created_at TIMESTAMP NOT NULL,
+    sent_at TIMESTAMP
+);
+"""
+
+
+def _create_legacy_db(db_path: Path) -> int:
+    """Create a database with legacy schema and synthetic data. Returns asset count."""
+    con = sqlite3.connect(db_path)
+    con.executescript(LEGACY_SCHEMA_SQL)
+
+    # Insert synthetic test data
+    import uuid
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).isoformat()
+    org_id = str(uuid.uuid4())
+    asset_id = str(uuid.uuid4())
+    scan_id = str(uuid.uuid4())
+    finding_id = str(uuid.uuid4())
+
+    con.execute(
+        "INSERT INTO organizations (id, name, slug, plan, is_active, created_at, updated_at) VALUES (?, ?, ?, 'free', 1, ?, ?)",
+        (org_id, "Test Org", "test-org", now, now)
+    )
+    con.execute(
+        "INSERT INTO assets (id, name, asset_type, locator, status, criticality, created_at, updated_at) VALUES (?, ?, 'WEB_APP', 'https://example.pilot-test.invalid', 'ACTIVE', 'HIGH', ?, ?)",
+        (asset_id, "Test Asset", now, now)
+    )
+    con.execute(
+        "INSERT INTO scans (id, asset_id, profile, status, created_at, updated_at, started_at, completed_at) VALUES (?, ?, 'COMPREHENSIVE', 'COMPLETED', ?, ?, ?, ?)",
+        (scan_id, asset_id, now, now, now, now)
+    )
+    con.execute(
+        """INSERT INTO findings (id, scan_id, asset_id, scanner_engine, scanner_rule_id, title, description, severity, cwe_id, target_location, evidence, remediation, refs, state, created_at, updated_at)
+           VALUES (?, ?, ?, 'nuclei', 'CVE-2021-44228', 'Log4j RCE', 'Log4j RCE detected', 'CRITICAL', 'CWE-502', 'https://example.pilot-test.invalid', '{}', 'Upgrade Log4j', '[]', 'OPEN', ?, ?)""",
+        (finding_id, scan_id, asset_id, now, now)
+    )
+
+    con.commit()
+    asset_count = con.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
+    con.close()
+    return asset_count
+
+
+def test_synthetic_legacy_database_migration_and_backup_restores():
+    """Synthetic fixture replacing the real-DB-copy test. Creates a legacy schema DB,
+    runs init-db to apply auto-migrations, verifies migration, then tests backup/restore."""
+    tmp = Path(tempfile.mkdtemp(prefix="noospire-synthetic-legacy-"))
+    db = tmp / "legacy.db"
+
+    # Create legacy schema with synthetic data
+    assets_before = _create_legacy_db(db)
+    assert assets_before > 0
+
+    env = {**os.environ, "SENTINEL_DATABASE_URL": f"sqlite+aiosqlite:///{db.as_posix()}", "SENTINEL_ENV": "test",
+           "SENTINEL_STORAGE_DIR": str(tmp / "storage"), "SENTINEL_SEED_DEMO_DATA": "false"}
+    py = os.sys.executable
+
+    # Run init-db to apply auto-migrations
+    r = subprocess.run([py, "-m", "backend.app.cli", "init-db"], cwd=str(ROOT), env=env, capture_output=True,
+                       text=True, timeout=120)
+    assert r.returncode == 0, f"init-db failed: {r.stderr}"
+
+    # Verify migrations applied - new tables exist
+    con = sqlite3.connect(db)
+    tables = {x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    expected_new_tables = {"execution_records", "schedule_slots", "finding_observations", "notifications", "report_snapshots"}
+    assert expected_new_tables.issubset(tables), f"Missing migrated tables: {expected_new_tables - tables}"
+
+    # Verify data preserved
+    asset_count = con.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
+    assert asset_count == assets_before, "Asset data lost during migration"
+
+    # Verify migration columns added to existing tables
+    asset_cols = {r[1] for r in con.execute("PRAGMA table_info(assets)")}
+    assert "organization_id" in asset_cols, "organization_id column not added to assets"
+
+    scan_cols = {r[1] for r in con.execute("PRAGMA table_info(scans)")}
+    expected_scan_cols = {"batch_id", "leased_by", "leased_at", "lease_expires_at", "heartbeat_at", "fencing_token", "attempts", "max_retries", "available_at", "cancelled_at", "cancellation_reason", "worker_pid", "idempotency_key"}
+    assert expected_scan_cols.issubset(scan_cols), f"Missing scan migration columns: {expected_scan_cols - scan_cols}"
+
+    org_cols = {r[1] for r in con.execute("PRAGMA table_info(organizations)")}
+    expected_org_cols = {"status", "profile", "reviewed_by", "reviewed_at", "review_note"}
+    assert expected_org_cols.issubset(org_cols), f"Missing org migration columns: {expected_org_cols - org_cols}"
+
+    capacity_cols = {r[1] for r in con.execute("PRAGMA table_info(capacity_settings)")}
+    assert "emergency_stop_active" in capacity_cols, "emergency_stop_active not added to capacity_settings"
+
+    con.close()
+
+    # Test backup
+    out = tmp / "backup.db"
+    r = subprocess.run([py, "-m", "backend.app.cli", "backup", "--out", str(out)], cwd=str(ROOT), env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and out.exists(), f"backup failed: {r.stderr}"
+
+    # Test restore-check
+    r = subprocess.run([py, "-m", "backend.app.cli", "restore-check", "--backup", str(out)], cwd=str(ROOT), env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, f"restore-check failed: {r.stdout + r.stderr}"

@@ -16,6 +16,7 @@ import { useOrgHref } from '../components/Shell';
 import { StatusPill } from './findingBits';
 import { RunAssessmentButton } from './Scans'; // orchestrator
 import { ALL_ASSET_TYPES, EndpointsPanel, OwnershipPanel, ScopePill, VerificationPill, type OwnershipAssetInfo } from './Ownership';
+import { PosturePanel } from './Intel'; // intel agent (S4)
 
 export function useCritText() {
   const org = useOrg();
@@ -379,6 +380,7 @@ export function AssetDetailPage() {
                   </Notice>
                 ) : null}
                 {a.type === 'API' ? <EndpointsPanel assetId={a.id} /> : null}
+                <PosturePanel assetId={a.id} />
 
                 <Frame title={t('as.detail.findings')} flush sub={<SevCells counts={a.open_counts ?? counts} />}
                   actions={<Link className="btn btn-ghost btn-sm" to={href('findings', { asset_id: a.id })}>{t('as.detail.viewAll')}</Link>}>

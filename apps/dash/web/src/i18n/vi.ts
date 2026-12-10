@@ -1,8 +1,10 @@
+import { intelVi } from './intel';
 import { idVi } from './identity';
 // Vietnamese is the default UI language. Keys are flat; `{name}` placeholders are interpolated.
 import { ownVi } from './own';
 
 export const vi = {
+  ...intelVi, // intel agent (S4)
   ...idVi, // identity (round 3)
   ...ownVi, // assets agent (round 3): ownership/scope/onboarding/endpoints
   'app.name': 'Noospire Dash',
@@ -10,10 +12,12 @@ export const vi = {
 
   // Navigation
   'nav.overview': 'Tổng quan',
+  'nav.ai': 'Hỏi AI', // AI (S6)
   'nav.assets': 'Tài sản',
   'nav.findings': 'Phát hiện',
   'nav.sources': 'Nguồn dữ liệu',
   'nav.scans': 'Đánh giá',
+  'nav.monitoring': 'Giám sát', 'nav.notifications': 'Thông báo', // S5
   'nav.reports': 'Báo cáo',
   'nav.audit': 'Nhật ký',
   'nav.settings': 'Cài đặt',
@@ -22,7 +26,10 @@ export const vi = {
   'nav.close': 'Đóng menu',
 
   // Top bar
-  'top.org': 'Tổ chức',
+  'sso.toAdmin': 'Quản trị nền tảng',
+  'sso.failed': 'Liên kết đăng nhập không hợp lệ hoặc đã hết hạn.',
+  'sso.toLogin': 'Về trang đăng nhập',
+  'top.org': 'Doanh nghiệp',
   'top.project': 'Dự án',
   'top.allProjects': 'Tất cả dự án',
   'top.lang': 'Ngôn ngữ',
@@ -32,7 +39,7 @@ export const vi = {
   'top.logout': 'Đăng xuất',
   'top.demo': 'Dữ liệu mẫu',
   'top.role': 'Vai trò: {role}',
-  'top.newOrg': 'Tạo tổ chức mới',
+  'top.newOrg': 'Tạo doanh nghiệp mới',
 
   // Generic
   'common.loading': 'Đang tải…',
@@ -79,9 +86,9 @@ export const vi = {
   'state.error.network': 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
   'state.error.generic': 'Máy chủ trả về lỗi ({code}). Thử lại sau ít phút.',
   'state.forbidden.title': 'Bạn không có quyền xem mục này',
-  'state.forbidden.body': 'Vai trò hiện tại của bạn không bao gồm quyền này. Hãy liên hệ quản trị viên tổ chức nếu cần.',
+  'state.forbidden.body': 'Vai trò hiện tại của bạn không bao gồm quyền này. Hãy liên hệ quản trị viên doanh nghiệp nếu cần.',
   'state.notFound.title': 'Không tìm thấy',
-  'state.notFound.body': 'Mục này không tồn tại hoặc không thuộc tổ chức bạn đang xem.',
+  'state.notFound.body': 'Mục này không tồn tại hoặc không thuộc doanh nghiệp bạn đang xem.',
   'state.empty': 'Chưa có dữ liệu',
 
   // Errors (API codes)
@@ -97,32 +104,32 @@ export const vi = {
 
   // Auth
   'login.title': 'Đăng nhập',
-  'login.lede': 'Theo dõi rủi ro bảo mật của tổ chức bạn ở một nơi.',
+  'login.lede': 'Theo dõi rủi ro bảo mật của doanh nghiệp bạn ở một nơi.',
   'login.side.claim': 'Rủi ro bảo mật, ghi chép rõ ràng mỗi ngày.',
   'login.side.body': 'Gom kết quả từ công cụ quét, CI/CD và đánh giá thủ công; ưu tiên việc cần làm; báo cáo cho lãnh đạo.',
-  'login.email': 'Email',
+  'login.email': 'Email hoặc tên đăng nhập',
   'login.password': 'Mật khẩu',
   'login.submit': 'Đăng nhập',
   'login.failed': 'Email hoặc mật khẩu không đúng.',
   'login.expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
   'invite.title': 'Nhận lời mời',
-  'invite.lede': 'Tạo tài khoản để tham gia tổ chức.',
-  'invite.lede.signedIn': 'Bạn đang đăng nhập với {email}. Nhận lời mời để tham gia tổ chức bằng tài khoản này.',
+  'invite.lede': 'Tạo tài khoản để tham gia doanh nghiệp.',
+  'invite.lede.signedIn': 'Bạn đang đăng nhập với {email}. Nhận lời mời để tham gia doanh nghiệp bằng tài khoản này.',
   'invite.name': 'Họ và tên',
   'invite.password': 'Mật khẩu (tối thiểu 10 ký tự)',
   'invite.accountExists': 'Email này đã có tài khoản. Hãy đăng nhập rồi mở lại đường dẫn lời mời.',
   'invite.emailMismatch': 'Lời mời này dành cho một email khác với tài khoản đang đăng nhập.',
   'invite.signIn': 'Đăng nhập',
   'invite.submit': 'Tạo tài khoản và tham gia',
-  'invite.join': 'Tham gia tổ chức',
+  'invite.join': 'Tham gia doanh nghiệp',
   'invite.invalid': 'Lời mời không hợp lệ hoặc đã hết hạn.',
-  'noorg.title': 'Bạn chưa thuộc tổ chức nào',
-  'noorg.body': 'Tạo một tổ chức mới, hoặc nhờ quản trị viên gửi lời mời.',
-  'noorg.name': 'Tên tổ chức',
+  'noorg.title': 'Bạn chưa thuộc doanh nghiệp nào',
+  'noorg.body': 'Tạo một doanh nghiệp mới, hoặc nhờ quản trị viên gửi lời mời.',
+  'noorg.name': 'Tên doanh nghiệp',
   'noorg.industry': 'Lĩnh vực',
-  'noorg.create': 'Tạo tổ chức',
-  'org.notFound': 'Không tìm thấy tổ chức này hoặc bạn không còn là thành viên.',
-  'org.goHome': 'Về tổ chức của tôi',
+  'noorg.create': 'Tạo doanh nghiệp',
+  'org.notFound': 'Không tìm thấy doanh nghiệp này hoặc bạn không còn là thành viên.',
+  'org.goHome': 'Về doanh nghiệp của tôi',
 
   // Labels: severity
   'sev.CRITICAL': 'Nghiêm trọng',
@@ -305,6 +312,8 @@ export const vi = {
   'fd.d.evidence.none': 'Không có bằng chứng kèm theo.',
   'fd.d.recommendation': 'Khuyến nghị',
   'fd.d.recommendation.none': 'Chưa có khuyến nghị.',
+  'fd.d.bugReport': "Bug report chuẩn quốc tế",
+  'fd.d.bugReport.sub': "Báo cáo một lỗ hổng bằng tiếng Anh theo định dạng công bố lỗ hổng quốc tế: CVSS v3.1, CWE/OWASP, bước tái hiện, bằng chứng đã che, tác động, khắc phục, mốc thời gian.",
   'fd.d.location': 'Vị trí',
   'fd.d.rule': 'Quy tắc',
   'fd.d.source': 'Nguồn',
@@ -479,7 +488,7 @@ export const vi = {
   'rp.kind.TECHNICAL': 'Báo cáo kỹ thuật',
   'rp.format': 'Định dạng',
   'rp.filters': 'Bộ lọc áp dụng',
-  'rp.filters.none': 'Toàn bộ tổ chức',
+  'rp.filters.none': 'Toàn bộ doanh nghiệp',
   'rp.col.report': 'Báo cáo',
   'rp.col.size': 'Dung lượng',
   'rp.col.created': 'Tạo lúc',
@@ -505,12 +514,12 @@ export const vi = {
 
   // Settings
   'st.title': 'Cài đặt',
-  'st.lede': 'Thông tin tổ chức, thành viên, dự án và chính sách dữ liệu.',
-  'st.tab.org': 'Tổ chức',
+  'st.lede': 'Thông tin doanh nghiệp, thành viên, dự án và chính sách dữ liệu.',
+  'st.tab.org': 'Doanh nghiệp',
   'st.tab.members': 'Thành viên',
   'st.tab.projects': 'Dự án và nhóm',
-  'st.org.profile': 'Hồ sơ tổ chức',
-  'st.org.name': 'Tên tổ chức',
+  'st.org.profile': 'Hồ sơ doanh nghiệp',
+  'st.org.name': 'Tên doanh nghiệp',
   'st.org.industry': 'Lĩnh vực',
   'st.org.retention': 'Thời gian lưu dữ liệu (ngày)',
   'st.org.retention.help': 'Từ 30 đến 3650 ngày. Dữ liệu cũ hơn sẽ bị xóa tự động.',
@@ -522,13 +531,13 @@ export const vi = {
   'st.org.criticality.label': 'Nhãn hiển thị',
   'st.org.criticality.weight': 'Trọng số',
   'st.org.auditorExport': 'Cho phép kiểm toán viên xuất báo cáo',
-  'st.org.readOnly': 'Chỉ chủ sở hữu và quản trị viên được sửa cài đặt tổ chức.',
+  'st.org.readOnly': 'Chỉ chủ sở hữu và quản trị viên được sửa cài đặt doanh nghiệp.',
   'st.mem.title': 'Thành viên',
   'st.mem.col.member': 'Thành viên',
   'st.mem.col.role': 'Vai trò',
   'st.mem.col.projects': 'Dự án',
   'st.mem.allProjects': 'Tất cả dự án',
-  'st.mem.remove': 'Gỡ khỏi tổ chức',
+  'st.mem.remove': 'Gỡ khỏi doanh nghiệp',
   'st.mem.removed': 'Đã gỡ thành viên',
   'st.mem.roleChanged': 'Đã đổi vai trò',
   'st.mem.invite': 'Mời thành viên',
@@ -563,10 +572,10 @@ export const vi = {
   'err.quota_members': 'Đã đạt hạn mức thành viên của gói (tính cả lời mời đang chờ). Thu hồi lời mời cũ hoặc nâng gói.',
   'err.quota_projects': 'Đã đạt hạn mức số dự án của gói. Lưu trữ dự án không dùng hoặc nâng gói.',
   'err.quota_reports': 'Đã dùng hết lượt xuất báo cáo hôm nay. Hạn mức được làm mới lúc 0 giờ UTC (7 giờ sáng giờ Việt Nam).',
-  'err.org_pending': 'Tổ chức đang chờ Noospire duyệt, chưa thể thao tác.',
-  'err.org_rejected': 'Đăng ký tổ chức chưa được chấp thuận.',
-  'err.org_suspended': 'Tổ chức đang bị tạm ngưng — chỉ được xem, không thể thay đổi dữ liệu.',
-  'err.org_inactive': 'Tổ chức chưa hoạt động nên không nhận dữ liệu.',
+  'err.org_pending': 'Doanh nghiệp đang chờ Noospire duyệt, chưa thể thao tác.',
+  'err.org_rejected': 'Đăng ký doanh nghiệp chưa được chấp thuận.',
+  'err.org_suspended': 'Doanh nghiệp đang bị tạm ngưng — chỉ được xem, không thể thay đổi dữ liệu.',
+  'err.org_inactive': 'Doanh nghiệp chưa hoạt động nên không nhận dữ liệu.',
   'err.account_exists': 'Email này đã có tài khoản. Hãy đăng nhập.',
   'err.too_large.plan': 'Tệp vượt dung lượng cho phép của gói ({mb} MB mỗi lần nhập).',
 
@@ -574,11 +583,11 @@ export const vi = {
   'login.noAccount': 'Doanh nghiệp chưa có tài khoản?',
   'login.signupLink': 'Đăng ký sử dụng',
   'signup.title': 'Đăng ký doanh nghiệp',
-  'signup.lede': 'Điền thông tin doanh nghiệp. Đội ngũ Noospire sẽ xem xét và kích hoạt tổ chức của bạn.',
+  'signup.lede': 'Điền thông tin doanh nghiệp. Đội ngũ Noospire sẽ xem xét và kích hoạt doanh nghiệp của bạn.',
   'signup.section.company': 'Thông tin doanh nghiệp',
   'signup.section.contact': 'Người liên hệ',
   'signup.section.account': 'Tài khoản quản trị',
-  'signup.company': 'Tên doanh nghiệp / tổ chức',
+  'signup.company': 'Tên doanh nghiệp',
   'signup.industry': 'Lĩnh vực',
   'signup.ind.education': 'Giáo dục',
   'signup.ind.finance': 'Tài chính – ngân hàng',
@@ -608,7 +617,7 @@ export const vi = {
   'signup.password2': 'Nhập lại mật khẩu',
   'signup.mismatch': 'Mật khẩu nhập lại không khớp.',
   'signup.tooShort': 'Mật khẩu cần tối thiểu 12 ký tự.',
-  'signup.note': 'Sau khi gửi, tổ chức ở trạng thái chờ duyệt. Bạn đăng nhập được ngay nhưng chưa thể thêm dữ liệu cho tới khi được kích hoạt.',
+  'signup.note': 'Sau khi gửi, doanh nghiệp ở trạng thái chờ duyệt. Bạn đăng nhập được ngay nhưng chưa thể thêm dữ liệu cho tới khi được kích hoạt.',
   'signup.submit': 'Gửi đăng ký',
   'signup.haveAccount': 'Đã có tài khoản?',
   'signup.signIn': 'Đăng nhập',
@@ -620,7 +629,7 @@ export const vi = {
   'org.st.ACTIVE': 'Đang hoạt động',
   'org.st.SUSPENDED': 'Tạm ngưng',
   'org.st.REJECTED': 'Không được duyệt',
-  'lc.pending.title': 'Tổ chức đang chờ duyệt',
+  'lc.pending.title': 'Doanh nghiệp đang chờ duyệt',
   'lc.pending.body': 'Cảm ơn bạn đã đăng ký. Đội ngũ Noospire đang xem xét thông tin của {org}.',
   'lc.rejected.title': 'Đăng ký chưa được chấp thuận',
   'lc.rejected.body': 'Noospire chưa thể kích hoạt {org} với thông tin hiện tại.',
@@ -633,12 +642,12 @@ export const vi = {
   'lc.next.pending.2': 'Khi được duyệt, trang này tự chuyển sang bảng điều khiển — bạn chỉ cần tải lại hoặc bấm “Kiểm tra lại”.',
   'lc.next.pending.3': 'Trong lúc chờ, chưa thể thêm dự án, tài sản hay nhập dữ liệu.',
   'lc.next.rejected.1': 'Xem lý do ở trên và chuẩn bị thông tin bổ sung (tên miền doanh nghiệp, người liên hệ, nhu cầu sử dụng).',
-  'lc.next.rejected.2': 'Liên hệ Noospire để được xem xét lại. Tổ chức có thể được kích hoạt lại sau khi bổ sung.',
+  'lc.next.rejected.2': 'Liên hệ Noospire để được xem xét lại. Doanh nghiệp có thể được kích hoạt lại sau khi bổ sung.',
   'lc.contact': 'Cần hỗ trợ? Liên hệ',
   'lc.contact.generic': 'Cần hỗ trợ? Phản hồi email xác nhận hoặc liên hệ người phụ trách Noospire của bạn.',
   'lc.refresh': 'Kiểm tra lại',
-  'lc.otherOrg': 'Mở tổ chức khác',
-  'lc.suspended.banner': 'Tổ chức đang bị tạm ngưng — chế độ chỉ xem. Mọi thay đổi và dữ liệu nhập từ CI/CD đều bị từ chối.',
+  'lc.otherOrg': 'Mở doanh nghiệp khác',
+  'lc.suspended.banner': 'Doanh nghiệp đang bị tạm ngưng — chế độ chỉ xem. Mọi thay đổi và dữ liệu nhập từ CI/CD đều bị từ chối.',
   'lc.suspended.reason': 'Lý do: {reason}',
 
   // Round 2: plan usage

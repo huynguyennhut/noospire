@@ -67,6 +67,7 @@ export function LoginPage() {
         <form className="auth-form" onSubmit={submit} noValidate>
           <h1>{t('login.title')}</h1>
           <p className="lede">{t('login.lede')}</p>
+          <p className="small faint">{t('sso.sameAccount')}</p>
           {params.get('expired') ? <Notice tone="warn" icon="clock">{t('login.expired')}</Notice> : null}
           <Field label={t('login.email')} htmlFor={eid}>
             <input id={eid} className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />

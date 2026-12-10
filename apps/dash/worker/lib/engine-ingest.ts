@@ -10,6 +10,9 @@ import { HttpError } from './errors';
 import { id as newId, now, sha256Hex } from './util';
 import type { EngineResult } from '../engines/types';
 import type { JobRow, RunRow } from './orchestrator';
+import { afterEngineIngest } from './techinv-hook';
+import { isScannerNoise, ratingOf } from './finding-catalog';
+import { changeEventStmts } from './monitors-changes'; // S5
 
 export const MAX_ENGINE_FINDINGS = 2000;
 export const MAX_EVIDENCE_BYTES = 16 * 1024;
@@ -87,7 +90,12 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
   ).bind(run.org_id, run.asset_id, sourceId, engineId).all<{ id: string; fingerprint: string; rule_id: string | null; status: string; last_scan_run_id: string | null }>()).results;
   const priorIds = new Set(prior.map((p) => p.id));
 
-  const findings = result.findings;
+  // Known weaknesses get NoosPire's own CVSS rating, so every engine and every screen agrees; remarks a scanner
+  // makes about itself ("ZAP is out of date") are not findings about the customer.
+  const findings = result.findings.filter((f) => !isScannerNoise(f.rule_id)).map((f) => {
+    const r = ratingOf(f.rule_id);
+    return r ? { ...f, severity: r.severity, cvss: r.cvss } : f;
+  });
   const body = JSON.stringify(findings);
   const out = await ingest({
     db, orgId: run.org_id, sourceId, actor: a.actor, actorLabel: `Engine ${engineId}`, format: 'JSON',
@@ -142,10 +150,16 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
       `INSERT INTO finding_events (id, org_id, finding_id, actor, kind, from_value, to_value, note, import_id, at) VALUES (?,?,?,?, 'STATUS', ?, 'RESOLVED', ?, ?, ?)`,
     ).bind(newId('fev'), run.org_id, p.id, a.actor, p.status, `verified_fixed: not detected by ${engineId} in run ${run.id}`, out.import.import_id, t));
   }
+  // S5 change detection hook (lib/monitors-changes.ts): finding.new / resolved / regressed / header.regressed events.
+  stmts.push(...(await changeEventStmts(db, { run, engineId, prior, findings, findingIds: out.findingIds, fixed, importId: out.import.import_id })));
   if (fixed.length) {
     stmts.push(auditStmt(db, { orgId: run.org_id, actor: a.actor, actorLabel: `Engine ${engineId}`, action: 'finding.status', objectType: 'scan_run', objectId: run.id,
       meta: { verified_fixed: fixed.length, engine_id: engineId, asset_id: run.asset_id } }));
   }
   await runChunked(db, stmts);
+  // Post-ingest hook (S4 intel, lib/techinv-hook.ts): records technologies the engine observed
+  // (asset_technologies) and re-matches advisories for this asset. Never fails the ingest.
+  await afterEngineIngest(env, { orgId: run.org_id, projectId: run.project_id, assetId: run.asset_id, runId: run.id, engineId, result })
+    .catch((e) => console.error('techinv hook failed', e instanceof Error ? e.message : String(e)));
   return { counts: out.import.counts, verified_fixed: fixed.length, still_present: still };
 }

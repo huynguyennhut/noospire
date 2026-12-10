@@ -128,16 +128,16 @@ async def get_engines_health(db: AsyncSession = Depends(get_db)) -> Any:
 def _self_test_sbom() -> None:
     from backend.app.engines.advisories import parse_snapshot
 
-    records = [{"id": "NOOSFORGE-SELFTEST-1", "affected": [{
-        "package": {"ecosystem": "PyPI", "name": "noosforge-selftest"}, "versions": ["1.0.0"]}]}]
+    records = [{"id": "NOOSPIRE-SELFTEST-1", "affected": [{
+        "package": {"ecosystem": "PyPI", "name": "noospire-selftest"}, "versions": ["1.0.0"]}]}]
     index = AdvisoryIndex.build(parse_snapshot(json.dumps(records).encode()))
     document = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [{
-        "type": "library", "name": "noosforge-selftest", "version": "1.0.0",
-        "purl": "pkg:pypi/noosforge-selftest@1.0.0"}]}
+        "type": "library", "name": "noospire-selftest", "version": "1.0.0",
+        "purl": "pkg:pypi/noospire-selftest@1.0.0"}]}
     affected = sbom_engine.analyze(json.dumps(document).encode(), index)
     if affected.components_evaluated != 1 or len(affected.matches) != 1:
         raise ValueError("synthetic vulnerable component was not matched")
-    document["components"][0].update(version="2.0.0", purl="pkg:pypi/noosforge-selftest@2.0.0")
+    document["components"][0].update(version="2.0.0", purl="pkg:pypi/noospire-selftest@2.0.0")
     patched = sbom_engine.analyze(json.dumps(document).encode(), index)
     if patched.components_evaluated != 1 or patched.matches:
         raise ValueError("synthetic patched component did not evaluate cleanly")

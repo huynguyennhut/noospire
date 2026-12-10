@@ -13,7 +13,7 @@ export interface I18nContextType {
 const DICTIONARY: Record<Locale, Record<string, string>> = {
   vi: {
     // Brand & System
-    'brand.title': 'NOOSFORGE',
+    'brand.title': 'NOOSPIRE',
     'brand.subtitle': 'Trung tâm Tình báo An ninh SOC',
     'brand.soc': 'Empire Security SOC',
     'brand.continuousAudit': 'Giám sát an ninh liên tục',
@@ -237,7 +237,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'health.subtitle': 'Chẩn đoán dịch vụ, mức sử dụng CPU/RAM, kết nối cơ sở dữ liệu và hàng đợi tác vụ.',
 
     // Settings (/settings)
-    'settings.title': 'CÀI ĐẶT HỆ THỐNG NOOSFORGE',
+    'settings.title': 'CÀI ĐẶT HỆ THỐNG NOOSPIRE',
     'settings.subtitle': 'Cấu hình thông số bảo mật, tài khoản quản trị, khóa API và tham số vận hành.',
 
     // Overview Dashboard (/dashboard)
@@ -310,7 +310,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
 
   en: {
     // Brand & System
-    'brand.title': 'NOOSFORGE',
+    'brand.title': 'NOOSPIRE',
     'brand.subtitle': 'Empire Security SOC Command Center',
     'brand.soc': 'Empire Security SOC',
     'brand.continuousAudit': 'Continuous Audit Active',
@@ -534,7 +534,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'health.subtitle': 'Service diagnostics, CPU/memory utilization, database connectivity, and task queues.',
 
     // Settings (/settings)
-    'settings.title': 'NOOSFORGE SYSTEM SETTINGS',
+    'settings.title': 'NOOSPIRE SYSTEM SETTINGS',
     'settings.subtitle': 'Configure platform security parameters, credentials, API keys, and operational limits.',
 
     // Overview Dashboard (/dashboard)

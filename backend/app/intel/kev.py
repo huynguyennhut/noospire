@@ -2,7 +2,7 @@
 
 Parses bulk JSON feed, extracts ransomware campaign use indicators and federal remediation due dates,
 and provides offline fallback seed fixtures for air-gapped environments.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ class KEVClient:
         """
         headers = {
             "Accept": "application/json",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
         if etag:
             headers["If-None-Match"] = etag

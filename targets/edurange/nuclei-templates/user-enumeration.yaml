@@ -1,0 +1,16 @@
+id: edurange-user-enumeration
+info:
+  name: Username enumeration on /login
+  author: noospire
+  severity: low
+  tags: auth,enumeration
+http:
+  - method: POST
+    path: ["{{BaseURL}}/login"]
+    headers:
+      Content-Type: application/x-www-form-urlencoded
+    body: "username=ghost_does_not_exist&password=x"
+    matchers:
+      - type: word
+        part: body
+        words: ["No such user"]

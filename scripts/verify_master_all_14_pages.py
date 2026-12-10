@@ -33,7 +33,7 @@ passed_count = 0
 failed_pages = []
 
 for path, name in all_14_pages:
-    url = f"https://noosforge-soc.pages.dev{path}"
+    url = f"https://noospire-soc.pages.dev{path}"
     driver.get(url)
     time.sleep(2)
     

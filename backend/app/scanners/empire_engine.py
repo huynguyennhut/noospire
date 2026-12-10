@@ -9,6 +9,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from backend.app.core.ssrf import SSRFProtector
 from backend.app.schemas.common import (
     AssetType,
     EmpireModule,
@@ -23,7 +24,7 @@ logger = logging.getLogger("sentinel.empire_engine")
 
 
 class EmpireAssessmentEngine:
-    """NOOSFORGE Security Intelligence — Empire Specific Assessment Engine.
+    """NOOSPIRE Security Intelligence — Empire Specific Assessment Engine.
     Executes deep, tailored security checks across Empire's business modules:
       - Module A: Student Management & Identity (Better-Auth, BOLA, BFLA, Anti-Automation)
       - Module B: Educational Material Management (/media Approved Public Exposure Policy)
@@ -119,11 +120,13 @@ class EmpireAssessmentEngine:
         if http_client is not None:
             findings = await _run_assessment(http_client)
         else:
-            async with httpx.AsyncClient(
-                verify=False,
+            # Use SSRF-validated client with strict TLS verification and no unbounded redirects
+            async with SSRFProtector.create_safe_client(
+                target_url=target_locator,
+                allow_private=False,
                 timeout=self.client_timeout,
-                headers={"User-Agent": "NOOSFORGE-Security-Intelligence/1.0 (Empire-Auditor)"},
-                follow_redirects=True,
+                verify_tls=True,
+                headers={"User-Agent": "NOOSPIRE-Security-Intelligence/1.0 (Empire-Auditor)"},
             ) as client:
                 findings = await _run_assessment(client)
 

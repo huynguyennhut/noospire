@@ -1,0 +1,20 @@
+id: edurange-insecure-session-cookie
+info:
+  name: Session cookie missing HttpOnly and Secure flags
+  author: noospire
+  severity: low
+  tags: misconfig,cookie
+http:
+  - method: POST
+    path: ["{{BaseURL}}/login"]
+    headers:
+      Content-Type: application/x-www-form-urlencoded
+    body: "username=student.an&password=password1"
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - "contains(tolower(all_headers), 'set-cookie: session=')"
+          - "!contains(tolower(all_headers), 'httponly')"
+          - "!contains(tolower(all_headers), 'secure')"
+        condition: and

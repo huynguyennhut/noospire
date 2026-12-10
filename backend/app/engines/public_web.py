@@ -251,7 +251,7 @@ async def measure(url: str, *, timeout: float = MAX_SECONDS, before_request=None
             result["checks"].append(_check("PUBLIC-TLS-EXPIRY", days >= 14, "Certificate expiry compared with a 14-day warning threshold.", "HIGH"))
             host = parts.netloc
             request = (f"HEAD {parts.path or '/'} HTTP/1.1\r\nHost: {host}\r\n"
-                       f"User-Agent: noosforge-public-web/{DRIVER_VERSION}\r\nAccept: */*\r\nConnection: close\r\n\r\n").encode("ascii")
+                       f"User-Agent: noospire-public-web/{DRIVER_VERSION}\r\nAccept: */*\r\nConnection: close\r\n\r\n").encode("ascii")
             if before_request is not None:
                 await before_request()
             writer.write(request)

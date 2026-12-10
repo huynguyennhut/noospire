@@ -2,7 +2,7 @@
 
 Evaluates detection rules against positive and negative test cases to ensure detection accuracy
 and regression prevention before promotion to approved/active states.
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

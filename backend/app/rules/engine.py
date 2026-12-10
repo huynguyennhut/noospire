@@ -1,7 +1,7 @@
 """Detection Rule Execution Engine conforming to Sentinel Rule Spec v1.
 
 Evaluates HTTP request/response payloads or raw strings against declarative matchers (regex, words, status).
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

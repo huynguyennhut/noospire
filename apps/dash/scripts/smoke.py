@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""NoosPire Dash — staging smoke test (round 3). SYNTHETIC DATA ONLY.
+"""NoosPire Dash — smoke test against LOCAL Workers (wrangler dev). SYNTHETIC DATA ONLY; refuses production.
 
-What it does (against the staging Workers only):
+What it does (against local Workers only):
   signup (synthetic *.example.test mailbox) → PENDING gate → verification mail visible in the admin
   outbox with the one-time token masked → admin sign-in with TOTP MFA (secret from env/file) → step-up
   required for approve → approve → unverified owner gets 403 email_unverified → (optional, with a
@@ -20,7 +20,7 @@ Safety:
   - The admin outbox masks verification tokens by design, so a freshly signed-up synthetic account cannot be
     verified from here; post-verification steps use the optional pre-verified smoke tenant or are SKIPPED.
 
-Usage: python3 scripts/smoke-staging.py [--dash URL] [--admin URL]
+Usage: python3 scripts/smoke.py [--dash URL] [--admin URL]
 Exit 0 when every executed check passed.
 """
 import argparse, base64, hashlib, hmac, json, os, pathlib, secrets, struct, sys, time
@@ -28,10 +28,10 @@ import argparse, base64, hashlib, hmac, json, os, pathlib, secrets, struct, sys,
 try:
     import httpx
 except ImportError:  # pragma: no cover
-    sys.exit("smoke-staging: needs httpx (pip install httpx)")
+    sys.exit("smoke: needs httpx (pip install httpx)")
 
-DEFAULT_DASH = "https://noospire-dash-staging.noosguard.workers.dev"
-DEFAULT_ADMIN = "https://noospire-admin-staging.noosguard.workers.dev"
+DEFAULT_DASH = "http://localhost:8787"
+DEFAULT_ADMIN = "http://localhost:8797"
 CFG = pathlib.Path.home() / ".config" / "noospire"
 
 results = []
@@ -86,10 +86,12 @@ def main():
     ap.add_argument("--dash", default=os.environ.get("NOOSPIRE_DASH_URL", DEFAULT_DASH))
     ap.add_argument("--admin", default=os.environ.get("NOOSPIRE_ADMIN_URL", DEFAULT_ADMIN))
     a = ap.parse_args()
+    if "workers.dev" in a.dash + a.admin:  # creates synthetic orgs: never on the live platform
+        sys.exit("smoke: refuses deployed Workers; use wrangler dev")
     admin_cfg = load_kv("NOOSPIRE_ADMIN", "staging-admin.txt", ["EMAIL", "PASSWORD", "TOTP_SECRET"])
     tenant_cfg = load_kv("NOOSPIRE_SMOKE_TENANT", "staging-smoke-tenant.txt", ["EMAIL", "PASSWORD", "ORG"])
     if not (admin_cfg["EMAIL"] and admin_cfg["PASSWORD"]):
-        sys.exit("smoke-staging: admin EMAIL/PASSWORD missing (env or ~/.config/noospire/staging-admin.txt)")
+        sys.exit("smoke: admin EMAIL/PASSWORD missing (env or ~/.config/noospire/staging-admin.txt)")
 
     t = httpx.Client(base_url=a.dash, timeout=60)
     adm = httpx.Client(base_url=a.admin, timeout=60)

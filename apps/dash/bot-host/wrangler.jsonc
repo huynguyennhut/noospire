@@ -1,0 +1,6 @@
+// Bindings of the bot host process only (never deployed): the production database, reached remotely.
+{
+  "name": "noospire-bot-host",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-prod", "database_id": "cccf0b55-8d35-45db-bfac-834e2faac188", "remote": true }]
+}

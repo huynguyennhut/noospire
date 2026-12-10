@@ -1,3 +1,6 @@
+import { PlatformPage } from './pages/Platform';
+import { RequestsPage } from './pages/Requests';
+import { BotFleetPage } from './pages/BotFleet';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -19,6 +22,8 @@ import { MfaPage } from './pages/Mfa';
 import { SecurityPage } from './pages/Security';
 import { MailOutboxPage } from './pages/MailOutbox';
 import { StepUpHost } from './components/StepUp';
+import { IntelPage } from './pages/Intel'; // intel agent (S4)
+import { SsoPage } from './pages/Sso'; // unified sign-in
 
 function UnauthorizedBridge() {
   const navigate = useNavigate();
@@ -26,7 +31,7 @@ function UnauthorizedBridge() {
   const { refresh } = useSession();
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      if (location.pathname === '/login' || location.pathname === '/mfa') return;
+      if (location.pathname === '/login' || location.pathname === '/mfa' || location.pathname === '/sso') return;
       void refresh();
       const next = location.pathname + location.search;
       navigate(`/login?expired=1&next=${encodeURIComponent(next)}`, { replace: true });
@@ -54,6 +59,7 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/mfa" element={<MfaPage />} />
+        <Route path="/sso" element={<SsoPage />} />
         <Route element={<Gate><AdminLayout /></Gate>}>
           <Route path="/" element={<OverviewPage />} />
           <Route path="/orgs" element={<OrgsPage />} />
@@ -67,6 +73,10 @@ function App() {
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/mail-outbox" element={<MailOutboxPage />} />
+          <Route path="/intel" element={<IntelPage />} />
+          <Route path="/bot" element={<BotFleetPage />} />
+          <Route path="/requests" element={<RequestsPage />} />
+          <Route path="/platform" element={<PlatformPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

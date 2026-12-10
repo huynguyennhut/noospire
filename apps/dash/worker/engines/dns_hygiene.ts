@@ -101,7 +101,7 @@ export async function run(input: EngineInput, ctx: EngineContext): Promise<Engin
   if (!caa.length) {
     add({ rule_id: 'caa_missing', severity: 'INFO', confidence: 'HIGH', location: zone, refs: [{ type: 'CWE', value: 'CWE-295' }, { type: 'URL', value: 'https://www.rfc-editor.org/rfc/rfc8659' }],
       title: 'Chưa có bản ghi CAA',
-      description: bi('Mọi tổ chức cấp chứng chỉ đều có thể cấp chứng chỉ cho tên miền này. CAA giới hạn việc đó về các CA bạn dùng.', 'Any certificate authority may issue for this domain. CAA restricts issuance to the CAs you use.'),
+      description: bi('Mọi doanh nghiệp cấp chứng chỉ đều có thể cấp chứng chỉ cho tên miền này. CAA giới hạn việc đó về các CA bạn dùng.', 'Any certificate authority may issue for this domain. CAA restricts issuance to the CAs you use.'),
       recommendation: bi('Thêm bản ghi CAA, ví dụ `0 issue "letsencrypt.org"`, cho đúng CA bạn đang dùng.', 'Add CAA records such as `0 issue "letsencrypt.org"` for the CAs you actually use.'),
       evidence: [rec(zone, 'CAA', [])] });
   }

@@ -111,6 +111,7 @@ r.get('/', async (c) => {
   const [total, rows] = await db.batch([
     db.prepare(`SELECT COUNT(*) AS n FROM users u ${w}`).bind(...binds),
     db.prepare(`SELECT u.id, u.name, u.email, u.created_at, u.disabled_at, p.role AS platform_role,
+        CASE WHEN u.email_verify_required = 1 AND u.email_verified_at IS NULL THEN 1 ELSE 0 END AS email_unverified,
         (SELECT MAX(x) FROM (SELECT MAX(last_seen_at) AS x FROM sessions WHERE user_id = u.id
                              UNION ALL SELECT MAX(last_seen_at) FROM admin_sessions WHERE user_id = u.id)) AS last_seen_at
       FROM users u LEFT JOIN platform_admins p ON p.user_id = u.id ${w}
@@ -168,6 +169,26 @@ r.post('/:id/enable', async (c) => {
     platformAuditStmt(db, { admin, action: 'user.enable', objectType: 'user', objectId: u.id, meta: { reason } }),
   ]);
   return c.json({ id: u.id, disabled_at: null });
+});
+
+// Manual email confirmation for operators while no mail provider is configured (or a user lost
+// the mail). SUPERADMIN + step-up, reason required, audited.
+r.post('/:id/verify-email', async (c) => {
+  requireSuperadmin(c); requireStepUp(c);
+  const admin = c.get('admin');
+  const reason = await optionalReason(c);
+  if (!reason || reason.trim().length < 5) throw new HttpError(422, 'validation', 'reason (≥ 5 chars) required');
+  const db = c.env.DB;
+  const u = await loadUser(db, c.req.param('id'));
+  const row = await db.prepare('SELECT email_verified_at FROM users WHERE id = ?').bind(u.id).first<{ email_verified_at: string | null }>();
+  if (row?.email_verified_at) throw new HttpError(409, 'already_verified', 'Email is already verified');
+  const at = new Date().toISOString();
+  await db.batch([
+    db.prepare('UPDATE users SET email_verified_at = ? WHERE id = ?').bind(at, u.id),
+    db.prepare("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'VERIFY_EMAIL' AND used_at IS NULL").bind(at, u.id),
+    platformAuditStmt(db, { admin, action: 'user.email_verify', objectType: 'user', objectId: u.id, meta: { reason, manual: true } }),
+  ]);
+  return c.json({ id: u.id, email_verified_at: at });
 });
 
 r.post('/:id/revoke-sessions', async (c) => {

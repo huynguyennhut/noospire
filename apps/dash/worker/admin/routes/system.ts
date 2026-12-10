@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { parseJson } from '../../lib/util';
 import { redact } from '../../lib/redact';
 import type { AdminEnv } from '../lib';
+import { dispatcherHealth } from './notifications'; // S5
 
 const r = new Hono<AdminEnv>();
 
@@ -39,6 +40,7 @@ r.get('/', async (c) => {
       org: { id: l.org_id, name: l.org_name }, source: { id: l.source_id, name: l.source_name },
       last_success_at: l.last_success_at, expected_interval_hours: l.expected_interval_hours,
     })),
+    notifications: await dispatcherHealth(db).catch(() => null), // S5: read-only dispatcher health
   });
 });
 

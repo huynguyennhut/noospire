@@ -11,14 +11,14 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local --env demo",
     "db:seed:demo": "node scripts/seed-demo.mjs > .wrangler/seed-demo.sql && wrangler d1 execute DB --local --env demo --file .wrangler/seed-demo.sql",
     "test": "vitest run",
-    "deploy:staging": "npm run build && wrangler deploy --env staging",
     "deploy:production": "npm run build && wrangler deploy --env production",
     "dev:admin": "wrangler dev -c wrangler.admin.jsonc --env demo --port 8797",
+    "bot:build": "esbuild bot-host/entry.ts --bundle --platform=node --format=esm --loader:.ttf=binary --outfile=.wrangler/bot-host/bundle.mjs",
     "build:admin": "vite build --config admin-web/vite.config.ts",
-    "deploy:admin:staging": "npm run build:admin && wrangler deploy -c wrangler.admin.jsonc --env staging",
     "deploy:admin:production": "npm run build:admin && wrangler deploy -c wrangler.admin.jsonc --env production"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.13.0",
     "@pdf-lib/fontkit": "^1.1.1",
     "hono": "^4.13.23",
     "pdf-lib": "^1.17.1",

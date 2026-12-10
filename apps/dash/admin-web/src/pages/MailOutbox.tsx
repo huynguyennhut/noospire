@@ -1,10 +1,11 @@
 // OWNER: identity (round 3). Dev mail outbox (SUPERADMIN): tokens masked server-side.
 import { Fragment, useId, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button, Empty, Field, Forbidden, Frame, Loadable, Notice, PageHead, Pager, Pill, useDocTitle, type Tone } from '../components/ui';
+import { Button, Empty, Field, Forbidden, Frame, Loadable, Notice, PageHead, Pager, Pill, useDocTitle, useToast, type Tone } from '../components/ui';
+import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n';
 import { useSession } from '../lib/session';
-import { qs, useQuery, type Page } from '../lib/api';
+import { api, qs, useQuery, type Page } from '../lib/api';
 
 interface Mail { id: string; to_email: string; template: string; subject: string; body_text: string; status: string; error: string | null; created_at: string; sent_at: string | null }
 const SIZE = 25;
@@ -12,7 +13,9 @@ const TONE: Record<string, Tone> = { QUEUED: 'wait', SENT: 'ok', FAILED: 'bad', 
 
 export function MailOutboxPage() {
   useDocTitle('mail.title');
-  const { t, tx, fmtDateTime } = useI18n();
+  const { t, tx, fmtDateTime, lang, errorText } = useI18n();
+  const toast = useToast();
+  const [resending, setResending] = useState<string | null>(null);
   const { canMutate } = useSession();
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -22,11 +25,16 @@ export function MailOutboxPage() {
   const sid = useId(), qid = useId();
   const q = useQuery<Page<Mail> & { provider?: string }>(canMutate ? '/admin/mail-outbox' + qs({ status, q: params.get('q'), page, size: SIZE }) : null);
   if (!canMutate) return <><PageHead title={t('mail.title')} /><Frame><Forbidden /></Frame></>;
+  const resend = async (id: string) => {
+    setResending(id);
+    try { const r = await api<{ status: string; error: string | null }>(`/admin/mail-outbox/${encodeURIComponent(id)}/resend`, { body: {} }); toast(`${r.status}${r.error ? ` — ${r.error}` : ''}`, r.status === 'FAILED' ? 'bad' : undefined); q.reload(); }
+    catch (e) { toast(errorText(e), 'bad'); } finally { setResending(null); }
+  };
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); n.delete('page'); setParams(n); };
 
   return (
     <>
-      <PageHead title={t('mail.title')} lede={t('mail.lede')} />
+      <PageHead title={t('mail.title')} lede={t('mail.lede')} actions={<Link className="btn btn-secondary btn-sm" to="/platform">{lang === 'en' ? 'Mail settings' : 'Cấu hình mail'}</Link>} />
       <form className="filters-grid" role="search" onSubmit={(e) => { e.preventDefault(); setParam('q', draft.trim()); }}>
         <Field label={t('common.status')} htmlFor={sid}>
           <select id={sid} className="select select-sm" style={{ width: '100%' }} value={status} onChange={(e) => setParam('status', e.target.value)}>
@@ -65,7 +73,10 @@ export function MailOutboxPage() {
                               <td data-label={t('mail.template')} className="small">{tx('mail.tpl', m.template)}</td>
                               <td data-label={t('mail.subject')} className="small">{m.subject}</td>
                               <td data-label={t('common.status')}><Pill tone={TONE[m.status] ?? 'neutral'}>{tx('mail.st', m.status)}</Pill>{m.error ? <div className="small faint break">{m.error}</div> : null}</td>
-                              <td><Button size="sm" variant="ghost" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? t('mail.hide') : t('mail.show')}</Button></td>
+                              <td><div className="row" style={{ gap: 4 }}>
+                                <Button size="sm" variant="ghost" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? t('mail.hide') : t('mail.show')}</Button>
+                                {m.status === 'QUEUED' || m.status === 'FAILED' ? <Button size="sm" icon="send" busy={resending === m.id} onClick={() => void resend(m.id)}>{lang === 'en' ? 'Send' : 'Gửi'}</Button> : null}
+                              </div></td>
                             </tr>
                             {open === m.id ? <tr className="mail-body-row"><td colSpan={6}><pre className="mail-body">{m.body_text}</pre></td></tr> : null}
                           </Fragment>

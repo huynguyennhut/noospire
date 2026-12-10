@@ -9,7 +9,7 @@ locked-down container, and posts back `noospire.engine-result/v1` results
 | --- | --- | --- |
 | `tls_scan` | native Python `ssl` (+ optional testssl.sh 3.2.1, job config `deep: true`) | cert expiry and chain, self-signed and hostname mismatch, TLS 1.0/1.1 accepted, TLS 1.3 missing, weak and static-RSA cipher suites |
 | `zap_baseline` | OWASP ZAP 2.16.1 `zap-baseline.py` | time-boxed spider and passive rules only. Never `-j` (AJAX spider) or `-a`, and no active scan |
-| `nuclei_safe` | Nuclei 3.4.10 with nuclei-templates 10.2.9 | only these tags can be selected: `tech`, `misconfig`, `exposure`, `ssl` and `headers`. `intrusive`, `dos`, `fuzz`, brute-force, injection, OAST, `cve` and similar tags are always excluded. Only `http`/`ssl` templates run, with `-rl`, `-dr` and `-ni`. Templates come from a **curated, target-only subset** built into the image (see below) |
+| `nuclei_safe` | Nuclei 3.4.10 with nuclei-templates 10.5.4 | only these tags can be selected: `tech`, `misconfig`, `exposure`, `ssl` and `headers`. `intrusive`, `dos`, `fuzz`, brute-force, injection, OAST, `cve` and similar tags are always excluded. Only `http`/`ssl` templates run, with `-rl`, `-dr` and `-ni`. Templates come from a **curated, target-only subset** built into the image (see below) |
 
 The runner reuses the platform's safety code by import: `backend/app/core/ssrf.py`
 (address classification and URL syntax), `backend/app/core/process_safety.py`
@@ -78,7 +78,7 @@ There are two independent layers.
      - no OAST, payload lists or attack modes;
      - no code, JavaScript, headless, DNS, network or flow blocks.
 
-     This leaves 1653 of 9150 templates in 10.2.9. The engine refuses to run unless the
+     This leaves 2380 templates of 10.5.4, plus 352 read-only single-CVE checks that run only after approval. The engine refuses to run unless the
      template directory carries the curation marker.
 2. **In the kernel.** The `egress` service (`egress/apply-egress.sh`) owns the network
    namespace that the runner joins. It is the only container with `NET_ADMIN`. It installs an

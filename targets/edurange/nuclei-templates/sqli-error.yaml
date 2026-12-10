@@ -1,0 +1,13 @@
+id: edurange-sqli-error-based
+info:
+  name: SQL injection (error-based) in course search API
+  author: noospire
+  severity: critical
+  tags: sqli,injection
+http:
+  - method: GET
+    path: ["{{BaseURL}}/api/courses/search?q=%27"]
+    matchers:
+      - type: word
+        words: ["OperationalError", "unrecognized token", "sqlite3"]
+        condition: or

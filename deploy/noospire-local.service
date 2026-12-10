@@ -1,6 +1,6 @@
 # User service for the existing checkout at ~/noospire. No tunnel/external deployment.
 [Unit]
-Description=NOOSFORGE local API, console, worker and scheduler
+Description=NOOSPIRE local API, console, worker and scheduler
 After=network-online.target
 StartLimitIntervalSec=120
 StartLimitBurst=3

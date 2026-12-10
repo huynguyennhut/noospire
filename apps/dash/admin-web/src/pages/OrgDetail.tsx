@@ -7,6 +7,8 @@ import { useI18n, type TKey } from '../i18n';
 import { api, asList, useQuery } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useOrgAction } from './Overview';
+import { AiUsagePanel } from './AiUsage'; // AI (S6)
+import { BotAccessPanel } from './BotAccess'; // 0014
 import {
   LIMIT_CAPS, LIMIT_KEYS, PLANS, nameOf, parseJson, truthy,
   type OrgDetailRaw, type OrgLimits, type OrgProfile, type OrgStatus, type Plan,
@@ -192,6 +194,8 @@ export function OrgDetailPage() {
               </Frame>
 
               <PlanEditor org={{ id, name: orgName, plan: (d.plan ?? 'STANDARD') as Plan, limits }} onSaved={q.reload} />
+              <AiUsagePanel orgId={id} />
+              <BotAccessPanel orgId={id} />
 
               <div className="grid-1-1">
                 <Frame title={t('org.memberList')} sub={fmtNumber(members.length)} flush>

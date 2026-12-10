@@ -161,7 +161,7 @@ Preview the current root configuration without changing it:
 ```
 
 Adding `--apply` takes an online backup first and changes only the dedicated
-`noosforge:public-monitor` grant for the already proven root origin. It enables
+`noospire:public-monitor` grant for the already proven root origin. It enables
 `/*`, 12 attempts and the 1 MB budget; existing unrelated grants and fixtures remain
 untouched. `--queue-first-run` adds one durable idempotent job. This is local
 monitor configuration under the owner's standing Empire authorization, not an

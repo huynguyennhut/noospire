@@ -2,7 +2,7 @@ import urllib.request
 import json
 import sys
 
-BASE_URL = "https://noosforge-soc.pages.dev"
+BASE_URL = "https://noospire-soc.pages.dev"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 headers = {

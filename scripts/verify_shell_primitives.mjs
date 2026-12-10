@@ -243,11 +243,11 @@ async function runServerSuite() {
         assert(statusOk, `Route ${route} returned HTTP 200 OK (got ${statusCode})`);
 
         // Check for shell presence in HTML
-        const hasNoosforgeBrand = body.includes('NOOSFORGE');
+        const hasNoospireBrand = body.includes('NOOSPIRE');
         const hasMobileHeader = body.includes('md:hidden');
         const hasDesktopAside = body.includes('hidden md:flex');
         
-        assert(hasNoosforgeBrand, `Route ${route} contains NOOSFORGE brand in rendered DOM`);
+        assert(hasNoospireBrand, `Route ${route} contains NOOSPIRE brand in rendered DOM`);
         assert(hasMobileHeader && hasDesktopAside, `Route ${route} contains both responsive Mobile and Desktop Shell markup`);
 
       } catch (err) {

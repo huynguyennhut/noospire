@@ -134,7 +134,7 @@ describe('Acceptance 2 — self-serve signup waits for platform approval', () =>
     const au = await platformAuditRows('org.reject', { orgId: s.orgId });
     expect(au).toHaveLength(1);
     expect(JSON.stringify(au[0].metaObj)).toContain(reason);
-    expectError(await adminApi(sa, 'POST', `/api/admin/orgs/${s.orgId}/suspend`, { reason: 'không thể đình chỉ tổ chức bị từ chối' }), 409);
+    expectError(await adminApi(sa, 'POST', `/api/admin/orgs/${s.orgId}/suspend`, { reason: 'không thể đình chỉ doanh nghiệp bị từ chối' }), 409);
     ok(await adminApi(sa, 'POST', `/api/admin/orgs/${s.orgId}/approve`, { note: 'Đã bổ sung giấy tờ' }));
     expect((await meOf(s.session, s.orgId)).status).toBe('ACTIVE');
   });
@@ -153,7 +153,7 @@ describe('Acceptance 2 — self-serve signup waits for platform approval', () =>
   it('lifecycle2: POST /api/orgs by an ordinary user also starts PENDING', async () => {
     const F = await seedOrg('lcneworg');
     const owner = await login(F.users.owner.email);
-    const r = ok(await api(owner, 'POST', '/api/orgs', { name: `Tổ chức phụ ${uid('o')}`, industry: 'retail' }), [200, 201]);
+    const r = ok(await api(owner, 'POST', '/api/orgs', { name: `Doanh nghiệp phụ ${uid('o')}`, industry: 'retail' }), [200, 201]);
     const id = r.id ?? r.org?.id;
     const st = await E.DB.prepare('SELECT status FROM organizations WHERE id = ?').bind(id).first<{ status: string }>();
     expect(st?.status).toBe('PENDING');

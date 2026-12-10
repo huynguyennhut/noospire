@@ -1,4 +1,4 @@
-"""Canonical ASGI Application Entrypoint for Noosforge Sentinel.
+"""Canonical ASGI Application Entrypoint for Noospire Sentinel.
 
 Exposes the FastAPI application instance `app` for Uvicorn and ASGI servers
 targeting `backend.app.main:app`, while maintaining full interoperability

@@ -14,13 +14,13 @@ beforeAll(async () => {
   B = await seedOrg('tenb');
   a = await login(A.users.analyst.email);
   const t = new Date().toISOString();
-  b.finding = await seedFinding(B, { title: 'Bí mật của tổ chức B' });
+  b.finding = await seedFinding(B, { title: 'Bí mật của doanh nghiệp B' });
   b.import = uid('imp');
   await E.DB.prepare(`INSERT INTO imports (id,org_id,source_id,idempotency_key,format,status,asset_ids,actor,received_at,finished_at)
     VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(b.import, B.orgId, B.sources.json, 'k-b-1', 'JSON', 'SUCCEEDED', JSON.stringify([B.assets.web]), 'system', t, t).run();
   b.report = uid('rep');
   const key = `orgs/${B.orgId}/reports/${b.report}.csv`;
-  await E.REPORTS.put(key, 'title\nBí mật của tổ chức B\n');
+  await E.REPORTS.put(key, 'title\nBí mật của doanh nghiệp B\n');
   await E.DB.prepare('INSERT INTO reports (id,org_id,kind,format,filters,r2_key,bytes,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .bind(b.report, B.orgId, 'TECHNICAL', 'CSV', '{}', key, 30, B.users.owner.id, t).run();
   b.exception = uid('exc');
@@ -47,9 +47,9 @@ describe('Cross-tenant access returns 404', () => {
       ['GET', `${base}/reports/${b.report}/download`],
       ['GET', `${base}/assets/${B.assets.web}`],
       ['PATCH', `${base}/assets/${B.assets.web}`, { name: 'bị chiếm' }],
-      ['PATCH', `${base}/exceptions/${b.exception}`, { reason: 'sửa ngoại lệ của tổ chức khác' }],
+      ['PATCH', `${base}/exceptions/${b.exception}`, { reason: 'sửa ngoại lệ của doanh nghiệp khác' }],
       ['POST', `${base}/exceptions/${b.exception}/revoke`, {}],
-      ['POST', `${base}/exceptions`, { asset_id: B.assets.web, scope_type: 'PATH_PREFIX', scope_value: '/x/', reason: 'ngoại lệ chéo tổ chức', approver_user_id: A.users.owner.id, expires_at: hoursAhead(24) }],
+      ['POST', `${base}/exceptions`, { asset_id: B.assets.web, scope_type: 'PATH_PREFIX', scope_value: '/x/', reason: 'ngoại lệ chéo doanh nghiệp', approver_user_id: A.users.owner.id, expires_at: hoursAhead(24) }],
       ['PATCH', `${base}/sources/${B.sources.json}`, { name: 'bị chiếm' }],
     ];
     const admin = await login(A.users.admin.email);

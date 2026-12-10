@@ -43,7 +43,31 @@ r.get('/', async (c) => {
   for (const s of srcs.results as Parameters<typeof sourceState>[0][]) sources[sourceState(s, t)]++;
   const j = job.results[0] as { started_at: string; finished_at: string | null; ok: number; summary: string } | undefined;
 
+  // 0017: operations strip — scans, automation, bot, mail, AI, manual verification queue.
+  const [scans, auto, bot, lat, mail, ai, ownReq, bots] = await db.batch([
+    db.prepare(`SELECT status, COUNT(*) AS n FROM scan_runs WHERE created_at > ? GROUP BY status`).bind(d1),
+    db.prepare(`SELECT COUNT(*) AS orgs, SUM(news_enabled) AS news, MIN(CASE WHEN scan_enabled = 1 THEN next_scan_at END) AS next_scan_at FROM org_automation WHERE scan_enabled = 1 OR news_enabled = 1`),
+    db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS errors, CAST(AVG(ms) AS INTEGER) AS avg_ms, MAX(ms) AS max_ms FROM tg_updates WHERE received_at > ?`).bind(d1),
+    db.prepare(`SELECT ms FROM tg_updates WHERE received_at > ? AND ms IS NOT NULL ORDER BY ms`).bind(d1),
+    db.prepare(`SELECT status, COUNT(*) AS n FROM mail_outbox WHERE created_at > ? GROUP BY status`).bind(d7),
+    db.prepare(`SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens, SUM(CASE WHEN outcome NOT IN ('OK','CACHED') THEN 1 ELSE 0 END) AS failed FROM ai_usage WHERE created_at >= ?`).bind(`${t.slice(0, 7)}-01T00:00:00.000Z`),
+    db.prepare(`SELECT COUNT(*) AS n FROM ownership_requests WHERE status = 'PENDING'`),
+    db.prepare(`SELECT COUNT(DISTINCT org_id) AS active, (SELECT COUNT(*) FROM telegram_chats) AS chats FROM bot_keys WHERE activated_at IS NOT NULL AND revoked_at IS NULL`),
+  ]);
+  const ms = (lat.results as { ms: number }[]).map((x) => x.ms);
+  const pick = (p: number) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))] : null);
+  const kv = (rows: unknown[]) => Object.fromEntries((rows as { status: string; n: number }[]).map((x) => [x.status, x.n]));
+  const ops = {
+    scans_24h: kv(scans.results),
+    automation: auto.results[0] ?? null,
+    bot: { ...(bot.results[0] as object), p50_ms: pick(0.5), p95_ms: pick(0.95), ...(bots.results[0] as object) },
+    mail_7d: kv(mail.results),
+    ai_month: ai.results[0] ?? null,
+    ownership_requests_pending: (ownReq.results[0] as { n: number }).n,
+  };
+
   return c.json({
+    ops,
     orgs: { total: Object.values(by_status).reduce((a, b) => a + b, 0), by_status },
     users: { total: u.total ?? 0, disabled: u.disabled ?? 0 },
     assets_total: (assets.results[0] as { n: number }).n,

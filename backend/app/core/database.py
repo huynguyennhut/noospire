@@ -67,6 +67,7 @@ async def init_db() -> None:
     import backend.app.models.operations  # noqa: F401
     import backend.app.models.lifecycle  # noqa: F401
     import backend.app.models.checklist  # noqa: F401
+    import backend.app.models.report_job  # noqa: F401
     import backend.app.reporting.generator
     from backend.app.core.empire_seeder import seed_empire_ecosystem
     from backend.app.core.checklist_seeder import seed_checklist_catalog
@@ -216,6 +217,49 @@ async def init_db() -> None:
                         await conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(64) DEFAULT 'VIEWER'"))
                     if "tokens_valid_after" not in user_cols:
                         await conn.execute(text("ALTER TABLE users ADD COLUMN tokens_valid_after TIMESTAMP"))
+            except Exception:
+                pass
+
+            # Auto-migration for report_jobs table
+            try:
+                res = await conn.execute(text("PRAGMA table_info(report_jobs)"))
+                job_cols = [row[1] for row in res.fetchall()]
+                if not job_cols:
+                    # Table doesn't exist - will be created by create_all
+                    pass
+                else:
+                    # Table exists, check for any missing columns (for future migrations)
+                    expected_columns = {
+                        "title": "VARCHAR(255) NOT NULL",
+                        "report_type": "VARCHAR(32) DEFAULT 'technical' NOT NULL",
+                        "asset_id": "CHAR(36)",
+                        "scan_id": "CHAR(36)",
+                        "batch_id": "CHAR(36)",
+                        "formats": "JSON NOT NULL DEFAULT '[]'",
+                        "status": "VARCHAR(32) DEFAULT 'pending' NOT NULL",
+                        "progress_percentage": "INTEGER DEFAULT 0 NOT NULL",
+                        "progress_stage": "VARCHAR(64)",
+                        "progress_message": "TEXT",
+                        "summary": "JSON NOT NULL DEFAULT '{}'",
+                        "file_paths": "JSON NOT NULL DEFAULT '{}'",
+                        "error_message": "TEXT",
+                        "created_by": "VARCHAR(128) DEFAULT 'admin@sentinel.local' NOT NULL",
+                        "started_at": "TIMESTAMP",
+                        "completed_at": "TIMESTAMP",
+                        "cancelled_at": "TIMESTAMP",
+                        "available_at": "TIMESTAMP",
+                        "leased_by": "VARCHAR(128)",
+                        "leased_at": "TIMESTAMP",
+                        "lease_expires_at": "TIMESTAMP",
+                        "heartbeat_at": "TIMESTAMP",
+                        "fencing_token": "INTEGER DEFAULT 0 NOT NULL",
+                        "attempts": "INTEGER DEFAULT 0 NOT NULL",
+                        "max_retries": "INTEGER DEFAULT 2 NOT NULL",
+                        "cancellation_reason": "TEXT",
+                    }
+                    for col_name, col_def in expected_columns.items():
+                        if col_name not in job_cols:
+                            await conn.execute(text(f"ALTER TABLE report_jobs ADD COLUMN {col_name} {col_def}"))
             except Exception:
                 pass
 

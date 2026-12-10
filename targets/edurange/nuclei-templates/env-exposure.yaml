@@ -1,0 +1,16 @@
+id: edurange-env-exposure
+info:
+  name: Exposed .env configuration file
+  author: noospire
+  severity: high
+  tags: exposure,env
+http:
+  - method: GET
+    path: ["{{BaseURL}}/.env"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["JWT_SECRET", "SMTP_PASSWORD"]
+        condition: and

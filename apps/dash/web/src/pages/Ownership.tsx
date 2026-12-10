@@ -231,8 +231,80 @@ export function OwnershipPanel({ asset, onChanged }: { asset: OwnershipAssetInfo
             </div>
           )}
         </Loadable>
+        {asset.type !== 'SUBDOMAIN' && !asset.archived_at ? <ManualRequest assetId={asset.id} verified={asset.verification_status === 'VERIFIED'} canManage={can('ownership.manage')} /> : null}
       </div>
     </Frame>
+  );
+}
+
+// ---------- 0017: manual verification request (reviewed by a NoosPire SUPERADMIN) ----------
+interface ManualReq { id: string; asset_id: string; hostname: string; reference: string; note: string | null; status: string; decision_note: string | null; decided_at: string | null; created_at: string; requested_by_name: string | null }
+const MR = {
+  vi: {
+    title: 'Xác minh thủ công', lede: 'Không đặt được bản ghi DNS hoặc tệp HTTP? Gửi yêu cầu để quản trị viên NoosPire xác minh bằng giấy tờ (hợp đồng, thư nhà đăng ký tên miền, biên bản làm việc). Yêu cầu được gửi ngay cho quản trị viên qua Telegram và email.',
+    open: 'Yêu cầu xác minh thủ công', ref: 'Tài liệu tham chiếu', refHelp: 'Ví dụ: Hợp đồng số …, thư xác nhận của nhà đăng ký tên miền ngày …',
+    note: 'Ghi chú cho quản trị viên', contact: 'Liên hệ (SĐT/Telegram)', send: 'Gửi yêu cầu', cancel: 'Huỷ yêu cầu', sent: 'Đã gửi yêu cầu, chờ quản trị viên duyệt',
+    PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', CANCELLED: 'Đã huỷ', decision: 'Phản hồi',
+  },
+  en: {
+    title: 'Manual verification', lede: 'Cannot add a DNS record or HTTP file? Ask a NoosPire admin to verify with documents (contract, registrar letter, meeting record). Admins are notified right away by Telegram and email.',
+    open: 'Request manual verification', ref: 'Reference document', refHelp: 'e.g. Contract no. …, registrar confirmation dated …',
+    note: 'Note for the admin', contact: 'Contact (phone/Telegram)', send: 'Send request', cancel: 'Cancel request', sent: 'Request sent, waiting for admin review',
+    PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled', decision: 'Response',
+  },
+};
+const MR_TONE: Record<string, Tone> = { PENDING: 'wait', APPROVED: 'ok', REJECTED: 'bad', CANCELLED: 'neutral' };
+
+function ManualRequest({ assetId, verified, canManage }: { assetId: string; verified: boolean; canManage: boolean }) {
+  const { lang, fmtDateTime, errorText } = useI18n();
+  const s = MR[lang === 'en' ? 'en' : 'vi'];
+  const org = useOrg();
+  const toast = useToast();
+  const q = useQuery<{ items: ManualReq[] }>(`/orgs/${org.orgId}/ownership/manual-requests`);
+  const [open, setOpen] = useState(false);
+  const [ref, setRef] = useState('');
+  const [note, setNote] = useState('');
+  const [contact, setContact] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const mine = (q.data?.items ?? []).filter((r) => r.asset_id === assetId).slice(0, 3);
+  const pending = mine.some((r) => r.status === 'PENDING');
+  if (verified && !mine.length) return null;
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      await api(`/orgs/${org.orgId}/ownership/manual-requests`, { body: { asset_id: assetId, reference: ref.trim(), note: note.trim() || undefined, contact: contact.trim() || undefined } });
+      toast(s.sent); setOpen(false); setRef(''); setNote(''); setContact(''); q.reload();
+    } catch (ex) { setErr(ex); } finally { setBusy(false); }
+  };
+  const cancel = async (id: string) => {
+    try { await api(`/orgs/${org.orgId}/ownership/manual-requests/${id}/cancel`, { body: {} }); q.reload(); } catch (ex) { toast(errorText(ex), 'bad'); }
+  };
+  return (
+    <div className="stack-sm" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+      <strong className="small">{s.title}</strong>
+      {!verified ? <p className="small faint" style={{ margin: 0 }}>{s.lede}</p> : null}
+      {mine.map((r) => (
+        <div key={r.id} className="small">
+          <Pill tone={MR_TONE[r.status] ?? 'neutral'}>{s[r.status as keyof typeof s] ?? r.status}</Pill> <span className="faint">{fmtDateTime(r.created_at)} · {r.reference}</span>
+          {r.decision_note ? <div className="faint">{s.decision}: {r.decision_note}</div> : null}
+          {r.status === 'PENDING' && canManage ? <div style={{ marginTop: 4 }}><ConfirmButton icon="x" onConfirm={() => cancel(r.id)}>{s.cancel}</ConfirmButton></div> : null}
+        </div>
+      ))}
+      {canManage && !verified && !pending && !open ? <div><Button size="sm" icon="inbox" onClick={() => setOpen(true)}>{s.open}</Button></div> : null}
+      {open ? (
+        <form className="stack" onSubmit={send}>
+          <F label={s.ref} help={s.refHelp}>{(id) => <input id={id} className="input" required minLength={3} maxLength={300} value={ref} onChange={(e) => setRef(e.target.value)} />}</F>
+          <F label={s.note} optional>{(id) => <textarea id={id} className="textarea" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}</F>
+          <F label={s.contact} optional>{(id) => <input id={id} className="input" maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />}</F>
+          <FormError error={err} />
+          <div className="btn-row">
+            <Button variant="ghost" onClick={() => setOpen(false)}>{lang === 'en' ? 'Cancel' : 'Huỷ'}</Button>
+            <Button variant="primary" type="submit" busy={busy} disabled={ref.trim().length < 3}>{s.send}</Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
   );
 }
 

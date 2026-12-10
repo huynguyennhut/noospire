@@ -2,7 +2,7 @@
 
 Builds structured component breakdowns and plain-language explainability summaries
 demonstrating why a finding received its Sentinel Risk Score (SRS).
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

@@ -210,6 +210,11 @@ describe('Acceptance 8 — leasing and completion', () => {
     const other = await createRunner(); okr(await heartbeat(other.token, ['zap_baseline']), [200, 204]);
     expectErr(await runnerApi(other.token, 'POST', `/jobs/${job.id}/progress`, { message: 'x', percent: 10 }), [403, 404, 409]);
     okr(await runnerApi(r.token, 'POST', `/jobs/${job.id}/progress`, { message: 'đang chạy', percent: 10 }), [200, 202, 204]);
+    const progress = JSON.parse((await jobRow(job.id))!.progress);
+    expect(progress).toMatchObject({ message: 'đang chạy', percent: 10 });
+    expect(Date.parse(progress.at)).toBeGreaterThan(0);
+    okr(await runnerApi(r.token, 'POST', `/jobs/${job.id}/progress`, { message: 'token=synthetic-secret-value', percent: 20 }), [200, 202, 204]);
+    expect((await jobRow(job.id))!.progress).not.toContain('synthetic-secret-value');
   });
 });
 

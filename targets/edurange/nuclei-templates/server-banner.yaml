@@ -1,0 +1,13 @@
+id: edurange-server-banner
+info:
+  name: Server version/banner disclosure
+  author: noospire
+  severity: info
+  tags: misconfig,tech
+http:
+  - method: GET
+    path: ["{{BaseURL}}/"]
+    matchers:
+      - type: regex
+        part: header
+        regex: ["(?i)Server: EduRange/[0-9.]+"]

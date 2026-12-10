@@ -1,4 +1,4 @@
-# NOOSFORGE project skills
+# NOOSPIRE project skills
 
 The seven skills in [`.agents/skills/`](../.agents/skills/) support the existing
 project. [AGENTS.md](../AGENTS.md) holds shared policy; specialized instructions

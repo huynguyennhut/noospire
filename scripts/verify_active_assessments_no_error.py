@@ -12,7 +12,7 @@ options.set_capability('goog:loggingPrefs', {'browser': 'ALL'})
 driver = webdriver.Chrome(options=options)
 
 # 1. Login session setup
-driver.get("https://noosforge-soc.pages.dev/login/")
+driver.get("https://noospire-soc.pages.dev/login/")
 time.sleep(2)
 driver.execute_script("""
     localStorage.setItem('sentinel_jwt_token', 'eyJhbGciOiJIUzI1NiJ9.edge.test');
@@ -25,7 +25,7 @@ driver.execute_script("""
 """)
 
 # 2. Go straight to active-assessments with a scan_id parameter
-test_url = "https://noosforge-soc.pages.dev/active-assessments/?scan_id=scan-test-01"
+test_url = "https://noospire-soc.pages.dev/active-assessments/?scan_id=scan-test-01"
 print(f"Opening: {test_url}")
 driver.get(test_url)
 time.sleep(5)

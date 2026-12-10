@@ -1,0 +1,16 @@
+id: edurange-reflected-xss
+info:
+  name: Reflected XSS in /search?q=
+  author: noospire
+  severity: high
+  tags: xss,injection
+http:
+  - method: GET
+    path: ["{{BaseURL}}/search?q=%3Cscript%3Ealert(document.domain)%3C%2Fscript%3E"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words: ["<script>alert(document.domain)</script>"]

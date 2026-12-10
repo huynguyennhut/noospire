@@ -8,6 +8,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.ssrf import SSRFProtector
 from backend.app.models.asset import Asset
 from backend.app.models.checklist import ChecklistResultState
 from backend.app.models.synthetic_identity import SyntheticIdentity
@@ -90,8 +91,15 @@ class SyntheticTestHarness:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
-                resp = await client.get(target_endpoint, headers=auth_headers)
+            # Use SSRF-validated client with strict TLS verification
+            async with SSRFProtector.create_safe_client(
+                target_url=target_endpoint,
+                allow_private=False,
+                timeout=self.timeout,
+                verify_tls=True,
+                headers=auth_headers,
+            ) as client:
+                resp = await client.get(target_endpoint)
                 status_code = resp.status_code
                 resp_text = resp.text[:500]
 
@@ -202,11 +210,18 @@ class SyntheticTestHarness:
             "User-Agent": "Noospire-Synthetic-Harness/1.0",
         }
 
-        async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
-            for path in admin_endpoints:
-                target_url = urljoin(base_url, path)
-                try:
-                    resp = await client.get(target_url, headers=headers)
+        for path in admin_endpoints:
+            target_url = urljoin(base_url, path)
+            try:
+                # Use SSRF-validated client with strict TLS verification for each endpoint
+                async with SSRFProtector.create_safe_client(
+                    target_url=target_url,
+                    allow_private=False,
+                    timeout=self.timeout,
+                    verify_tls=True,
+                    headers=headers,
+                ) as client:
+                    resp = await client.get(target_url)
                     tested_endpoints.append({"url": target_url, "status": resp.status_code})
                     if resp.status_code in (200, 201, 204):
                         bfla_failures.append({
@@ -214,8 +229,8 @@ class SyntheticTestHarness:
                             "status": resp.status_code,
                             "snippet": resp.text[:200],
                         })
-                except Exception as exc:
-                    tested_endpoints.append({"url": target_url, "error": str(exc)})
+            except Exception as exc:
+                tested_endpoints.append({"url": target_url, "error": str(exc)})
 
         duration_ms = int((time.perf_counter() - start_time) * 1000)
 

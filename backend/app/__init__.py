@@ -1,1 +1,1 @@
-"""Noosforge Sentinel application package."""
+"""Noospire Sentinel application package."""

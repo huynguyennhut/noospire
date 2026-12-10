@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { ENVIRONMENTS, type Overview, type FreshState } from '../lib/types';
 import { Empty, Frame, Loadable, Notice, PageHead, Pill, Segmented, SevCells, useDocTitle, type Tone } from '../components/ui';
 import { useOrgHref } from '../components/Shell';
+import { PosturePanel } from './Intel'; // intel agent (S4)
 
 const FRESH_TONE: Record<FreshState, Tone> = { never: 'neutral', fresh: 'ok', stale: 'wait', error: 'bad' };
 
@@ -95,6 +96,7 @@ export function OverviewPage() {
                   action={<Link className="btn btn-primary" to={href('onboarding')}>{t('onb.cta.button')}</Link>} />
               </Frame>
             ) : null}
+            <PosturePanel />
             <div className="strip" role="list">
               <div className="strip-item" role="listitem">
                 <span className="strip-label">{t('ov.assets')}</span>

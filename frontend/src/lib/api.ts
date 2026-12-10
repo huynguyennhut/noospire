@@ -315,6 +315,39 @@ export interface ReportSnapshotInfo {
   files: Record<'json' | 'html' | 'pdf', { sha256: string; bytes: number }>; created_by: string; generated_at: string;
 }
 
+export interface ReportJobItem {
+  id: string;
+  title: string;
+  report_type: string;
+  asset_id: string | null;
+  scan_id: string | null;
+  batch_id: string | null;
+  formats: string[];
+  status: string;
+  progress_percentage: number;
+  progress_stage: string | null;
+  progress_message: string | null;
+  summary: Record<string, any>;
+  file_paths: Record<string, string>;
+  error_message: string | null;
+  created_by: string;
+  created_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  updated_at: string | null;
+}
+
+export interface GenerateReportRequest {
+  title?: string;
+  report_type: string;
+  asset_id?: string;
+  scan_id?: string;
+  batch_id?: string;
+  formats?: string[];
+  async_mode?: boolean;
+}
+
 export class ApiError extends Error {
   status: number;
   kind: ApiErrorKind;
@@ -940,11 +973,41 @@ class ApiClient {
     asset_id?: string;
     scan_id?: string;
     formats?: string[];
-  }): Promise<ReportItem> {
-    return this.fetchJson<ReportItem>('/reports/generate', {
+    async_mode?: boolean;
+  }): Promise<ReportItem | ReportJobItem> {
+    return this.fetchJson<ReportItem | ReportJobItem>('/reports/generate', {
+      method: 'POST',
+      body: JSON.stringify({ ...data, async_mode: true }),
+    });
+  }
+
+  public async generateReportAsync(data: GenerateReportRequest): Promise<ReportJobItem> {
+    return this.fetchJson<ReportJobItem>('/reports/jobs', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  }
+
+  public async getReportJob(jobId: string): Promise<ReportJobItem> {
+    return this.fetchJson<ReportJobItem>(`/reports/jobs/${jobId}`);
+  }
+
+  public async listReportJobs(params?: {
+    status?: string;
+    asset_id?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<ReportJobItem[]> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.asset_id) query.set('asset_id', params.asset_id);
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.offset) query.set('offset', String(params.offset));
+    return this.fetchJson<ReportJobItem[]>(`/reports/jobs?${query.toString()}`);
+  }
+
+  public async cancelReportJob(jobId: string): Promise<void> {
+    await this.fetchJson(`/reports/jobs/${jobId}`, { method: 'DELETE' });
   }
 
   public async deleteReport(reportId: string): Promise<void> {

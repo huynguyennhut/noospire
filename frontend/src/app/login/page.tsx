@@ -78,7 +78,7 @@ export default function LoginPage() {
           <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-white/[0.09] via-white/[0.04] to-white/[0.01] border border-white/15 p-1 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_12px_rgba(0,0,0,0.5)] backdrop-blur-xl">
             <Image
               src="/brand/logo-white-emblem.png"
-              alt="NOOSFORGE Emblem"
+              alt="NOOSPIRE Emblem"
               width={28}
               height={28}
               className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.2)]"
@@ -86,7 +86,7 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <div className="text-sm font-black font-mono tracking-tight text-white leading-none">NOOSFORGE</div>
+            <div className="text-sm font-black font-mono tracking-tight text-white leading-none">NOOSPIRE</div>
             <div className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-0.5">SECURITY INTELLIGENCE</div>
           </div>
         </div>
@@ -121,7 +121,7 @@ export default function LoginPage() {
               </h1>
               <p className="text-xs text-slate-400">
                 {locale === 'vi'
-                  ? 'NOOSFORGE Security Command Center — Empire Ecosystem'
+                  ? 'NOOSPIRE Security Command Center — Empire Ecosystem'
                   : 'Continuous Security Platform Authentication'}
               </p>
             </div>
@@ -205,7 +205,7 @@ export default function LoginPage() {
 
       {/* Footer */}
       <footer className="p-4 border-t border-white/[0.06] text-center text-[11px] text-slate-500">
-        NOOSFORGE Security Intelligence &copy; 2026. Self-Hosted Sovereign Deployment. All rights reserved.
+        NOOSPIRE Security Intelligence &copy; 2026. Self-Hosted Sovereign Deployment. All rights reserved.
       </footer>
     </div>
   );

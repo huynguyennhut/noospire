@@ -1,4 +1,4 @@
-"""Background Asynchronous Cron Scheduling and Coalescing Engine for Noosforge Sentinel.
+"""Background Asynchronous Cron Scheduling and Coalescing Engine for Noospire Sentinel.
 
 Implements top-of-hour cron scheduling in Asia/Ho_Chi_Minh (stored in UTC),
 active run deduplication, overrun coalescing (max 1 pending follow-up),

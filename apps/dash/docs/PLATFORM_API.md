@@ -104,3 +104,63 @@ Engine contract: see ENGINE_CONTRACT.md.
   - QUICK: L0 http_config, email_security, dns_hygiene.
   - STANDARD: QUICK + runner tls_scan + zap_baseline (L1, consent).
   - ADVANCED: STANDARD + nuclei_safe (L1, curated non-intrusive templates; consent). No L2 profile until authenticated testing exists.
+
+## S4 Intelligence, remediation, posture (owner: intel)
+Migration `0013_intel.sql`. New RBAC actions: `intel.read`, `posture.read`, `task.read` (all read roles incl.
+AUDITOR/ENGINEER), `task.work` (ANALYST, ENGINEER; OWNER/ADMIN via all), `task.manage` (ANALYST; OWNER/ADMIN).
+Re-check additionally requires `scan.run`. New audit actions: task.create, task.update, task.assign, task.recheck,
+task.recheck_result, user.preference; platform audit `intel.sync`. Events: `intel.match`, `intel.kev_added`,
+`task.assigned`, `recheck.requested`, `recheck.completed`.
+- Technology inventory: post-ingest hook (`worker/lib/techinv-hook.ts`) on SUCCEEDED http_config / nuclei_safe /
+  zap_baseline results → `asset_technologies`. Versions are stored only when literally observed.
+- `GET /intel/technologies?asset_id` · `GET /intel/matches?asset_id` · `GET /intel/news?days=30` ·
+  `GET /intel/advisories/:id` (global advisory + this org's matches). Matches are VERSION (inside an affected range,
+  confidence MEDIUM) or PRODUCT (KEV product with no usable version: INFO/LOW finding "Cần xác minh / needs
+  verification", never kev=1 and never a claim that the asset is vulnerable). Findings: category INTEL,
+  engine_id `intel_match`, via the ingest core, with CVE/KEV/EPSS/URL refs.
+- `GET /tasks` · `GET /tasks/assignees` · `POST /tasks` (task.manage) `{finding_ids, title?, assignee_user_id?, due_at?, note?}`
+  (due = earliest finding due or SLA of worst severity) · `POST /tasks/check-request` (task.work)
+  `{finding_ids, analyst_user_id, note?}` · `GET /tasks/:id` · `PATCH /tasks/:id` `{status?, assignee_user_id?, due_at?, note?}`
+  (manage, or assignee/creator with task.work for status/note) ·
+  `POST /tasks/:id/recheck` `{finding_id?, consent?}` → 202. Applies every createRun gate (org active, ownership,
+  scope, engine enabled, asset type, L2 refused, L1 consent, concurrency 429 `concurrency_limit`, daily quota 429
+  `quota_scans`); runs only the finding's engine (trigger RESCAN): WORKER engines run immediately, RUNNER engines
+  queue. Imported findings → 422 `not_rescannable`. The result (FIXED / STILL_PRESENT / INCONCLUSIVE / FAILED) is
+  settled by the cron and on read.
+- `GET /posture` · `GET /posture/assets/:assetId` · `GET /posture/history?days=90` · `GET|PUT /posture/prefs`
+  `{ui_mode: SIMPLE|ADVANCED}`. See product/POSTURE_INDEX.md.
+- Admin: `GET /api/admin/intel` (feed status) · `POST /api/admin/intel/sync` `{feed: kev|epss|osv|nvd|match|all, reason}`
+  (SUPERADMIN + step-up, platform-audited).
+- Cron (*/15, `worker/routes/jobs.ts` steps `intel`, `rechecks`, `posture_snapshots`): KEV every 6 h, EPSS/OSV/NVD
+  every 24 h; fetches use `feedFetch` (https:443 only, exact allowHosts www.cisa.gov / api.first.org / api.osv.dev /
+  services.nvd.nist.gov, public-DNS check, redirects re-validated, size caps, ETag/If-Modified-Since).
+  Vars: `INTEL_FEEDS` (`off` disables; demo needs `true`), secret `NVD_API_KEY` (optional; NVD skipped without it).
+
+## 0014 Unified sign-in and Telegram bot access (tenant)
+
+- `GET /api/auth/me` adds `platform_admin: {role, url} | null`.
+- `POST /api/auth/sso/admin` (session; platform admins only, else 403) → `{url}` = `ADMIN_URL/sso#code=…`. Code: 60 s, single use, plane-bound.
+- `POST /api/auth/sso/consume {code}` (public) → dash session for a code minted by the admin plane (`/sso/dash`).
+- `GET /api/orgs/:orgId/notifications/bot-access` → `{access: {state: NONE|ISSUED|ACTIVE|REVOKED, key_prefix, issued_at, activated_at, …}}`.
+- `POST /api/orgs/:orgId/notifications/bot-access/activate {key}` (integration.manage) → ACTIVE; wrong key 400 `invalid_bot_key`; 5 failures / 15 min → 429.
+- Bot gate: without an ACTIVE key only `/start /help /link /unlink /org /lang` work.
+- Technical report (`kind: TECHNICAL`) follows a pentest-report structure (cover, document control, executive summary, scope & RoE, methodology, risk rating, findings summary NP-xxx, detailed findings with impact/repro/evidence/remediation/references, limitations, appendices A–E; INFO findings are listed in appendix E only).
+
+## 0015 Automation, scan-all batches, engine selection, vulnerability report
+
+- `POST /api/orgs/:orgId/scans` accepts `engines?: string[]` — a subset of the profile's engines (422 `no_engines` otherwise). Never widens a profile or tier.
+- `GET /api/orgs/:orgId/automation` (scan.read) → `{automation, intervals, scannable_assets, max_scans_per_day, last_batch}`.
+- `PUT /api/orgs/:orgId/automation` (monitor.manage) `{scan_enabled, interval_hours: 3|6|12|24|168, profile_id, engines?, consent?, news_enabled, news_min_cvss?}`; L1 profiles need consent.
+- `POST /api/orgs/:orgId/scan-batches` (scan.run) `{profile_id, engines?, consent?, asset_ids?}` → 201; 409 `batch_active`; 422 `no_assets`. The cron queues assets through `createRun` (all gates; ≤2 concurrent; stops on `quota_scans`).
+- `GET /scan-batches`, `GET /scan-batches/:id` (with results), `POST /scan-batches/:id/cancel` (scan.cancel).
+- `GET /api/orgs/:orgId/findings/:id/bug-report?format=pdf|md` (finding.read) — English single-finding report (CVSS v3.1, CWE/OWASP, read-only reproduction, redacted evidence, impact, remediation, references, timeline).
+- News auto-check: new CISA KEV advisories + advisories matched to the org go to linked Telegram chats (bot key ACTIVE, intel.read).
+- Telegram webhook: each `update_id` is processed once (0016); re-deliveries answer `{ok: true, duplicate: true}`.
+
+## 0017 Manual ownership verification
+
+- `GET /api/orgs/:orgId/ownership/manual-requests` (asset.read) — the org's requests.
+- `POST /api/orgs/:orgId/ownership/manual-requests` (ownership.manage) `{asset_id, reference, note?, contact?}` → 201; DOMAIN/WEB/API with a public hostname; one PENDING per asset (409 `request_pending`); 20/day. SUPERADMINs are told by Telegram + mail.
+- `POST /api/orgs/:orgId/ownership/manual-requests/:id/cancel` (ownership.manage).
+- Approval (admin plane) records a time-limited `ADMIN_ATTESTATION`; the requester is told by mail + Telegram. A pending request never grants scan capability.
+- Dash: floating AI assistant (bottom-right on every org page) using `POST /ai/ask` and `POST /ai/findings/:id/explain`.

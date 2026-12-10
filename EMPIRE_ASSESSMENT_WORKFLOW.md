@@ -3,7 +3,7 @@
 **Workflow Version**: 2.4.0  
 **Target Architecture**: 8-Stage Closed-Loop Vulnerability Management & Assessment Lifecycle  
 **Governing Standard**: NIST SP 800-115 / OWASP ASVS 4.0 / ISO 27001  
-**Platform**: NOOSFORGE Security Intelligence / Noospire  
+**Platform**: NOOSPIRE Security Intelligence / Noospire  
 
 ```
 +--------------------------------------------------------------------------------------------------------+

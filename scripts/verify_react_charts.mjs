@@ -13,7 +13,7 @@ const React = require('../frontend/node_modules/react');
 const ReactDOMServer = require('../frontend/node_modules/react-dom/server');
 
 console.log('='.repeat(70));
-console.log('NOOSFORGE REACT SSR EMPIRICAL RENDERING HARNESS');
+console.log('NOOSPIRE REACT SSR EMPIRICAL RENDERING HARNESS');
 console.log('='.repeat(70));
 
 let passCount = 0;

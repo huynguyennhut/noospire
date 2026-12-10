@@ -207,7 +207,7 @@ export default function DashboardPage() {
             <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/[0.09] via-white/[0.04] to-white/[0.01] border border-white/15 p-1 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_12px_rgba(0,0,0,0.5)] backdrop-blur-xl shrink-0">
               <Image
                 src="/brand/logo-white-emblem.png"
-                alt="NOOSFORGE Emblem"
+                alt="NOOSPIRE Emblem"
                 width={26}
                 height={26}
                 className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.2)]"

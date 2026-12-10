@@ -1,7 +1,7 @@
 # EMPIRE EDUCATIONAL PLATFORM — AUDIT REPORTING & RISK SCORING METHODOLOGY
 
 **Document Version**: 2.4.0  
-**Reporting Engine**: NOOSFORGE Security Intelligence Multi-Format Publisher  
+**Reporting Engine**: NOOSPIRE Security Intelligence Multi-Format Publisher  
 **Methodology Standard**: CVSS v3.1 / FIRST EPSS / CISA KEV / OWASP Risk Rating  
 **Themes Supported**: Obsidian Dark Mode (Default) & Warm Invert Light Theme  
 

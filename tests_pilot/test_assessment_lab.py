@@ -22,7 +22,7 @@ def test_lab_mirrors_data_settings_and_reuses_private_generated_identity(tmp_pat
     assert first["SOLE_OWNER_EMAIL"] == "owner@pilot-test.invalid"
     assert (directory / "lab.json").stat().st_mode & 0o777 == 0o600
     assert not (directory / "checks.db").exists()  # environment creation does not initialize/seed data
-    assert json.loads((directory / "lab.json").read_text())["kind"] == "noosforge-isolated-ui-lab/1"
+    assert json.loads((directory / "lab.json").read_text())["kind"] == "noospire-isolated-ui-lab/1"
 
 
 def test_lab_refuses_nonempty_unmarked_data(tmp_path):

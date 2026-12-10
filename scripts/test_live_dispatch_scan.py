@@ -11,7 +11,7 @@ options.add_argument('--disable-dev-shm-usage')
 driver = webdriver.Chrome(options=options)
 
 # 1. Login
-driver.get("https://noosforge-soc.pages.dev/login/")
+driver.get("https://noospire-soc.pages.dev/login/")
 time.sleep(2)
 driver.execute_script("""
     localStorage.setItem('sentinel_jwt_token', 'eyJhbGciOiJIUzI1NiJ9.edge.test');
@@ -24,7 +24,7 @@ driver.execute_script("""
 """)
 
 # 2. Navigate to /scans
-driver.get("https://noosforge-soc.pages.dev/scans/")
+driver.get("https://noospire-soc.pages.dev/scans/")
 time.sleep(4)
 
 buttons = driver.find_elements(By.TAG_NAME, 'button')

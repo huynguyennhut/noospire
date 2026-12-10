@@ -102,7 +102,7 @@ def build_report(result: dict) -> dict:
          "evidence": {"cert_not_after": measurement.get("cert_not_after"), "days_remaining": measurement.get("cert_days_remaining")}},
     ]
     gap = "AUTHENTICATED_COVERAGE_NOT_CONFIGURED" if http in (401, 403) else "ROUTE_REDIRECT_NOT_FOLLOWED" if http and 300 <= http < 400 else None
-    return {"schema": "noosforge.root-observation/1", "environment": "PRODUCTION", "target": PRIMARY_TARGET,
+    return {"schema": "noospire.root-observation/1", "environment": "PRODUCTION", "target": PRIMARY_TARGET,
             "recorded_at": datetime.now(timezone.utc).isoformat(), "profile": "root-metadata-head/1",
             "driver": tls_health.DRIVER_NAME, "driver_version": tls_health.DRIVER_VERSION,
             "scope_source": "Owner-designated primary target; no other inventory entries included",
@@ -138,7 +138,7 @@ def main() -> int:
         return 0
     # One local operator observation at a time; no child/scanner process is spawned.
     import fcntl
-    lock_path = Path(tempfile.gettempdir()) / f"noosforge-root-observation-{os.getuid()}.lock"
+    lock_path = Path(tempfile.gettempdir()) / f"noospire-root-observation-{os.getuid()}.lock"
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         try:

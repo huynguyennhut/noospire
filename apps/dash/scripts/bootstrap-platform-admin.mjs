@@ -8,7 +8,7 @@
 //
 //   NOOSPIRE_ADMIN_PASSWORD='…' node scripts/bootstrap-platform-admin.mjs \
 //     --email ops@example.com --name "Platform Ops" > .wrangler/platform-admin.sql
-//   npx wrangler d1 execute DB --remote --env staging -c wrangler.admin.jsonc --file .wrangler/platform-admin.sql
+//   npx wrangler d1 execute DB --remote --env production -c wrangler.admin.jsonc --file .wrangler/platform-admin.sql
 //   rm .wrangler/platform-admin.sql   # contains a password hash
 // Requires Node 20+. No network access.
 import { webcrypto } from 'node:crypto';

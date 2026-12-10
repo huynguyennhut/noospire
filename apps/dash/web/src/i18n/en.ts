@@ -1,19 +1,23 @@
+import { intelEn } from './intel';
 import { idEn } from './identity';
 import type { TKey } from './vi';
 import { ownEn } from './own';
 
 // English dictionary. Typed against the Vietnamese keys so every key exists.
 export const en: Record<TKey, string> = {
+  ...intelEn, // intel agent (S4)
   ...idEn, // identity (round 3)
   ...ownEn, // assets agent (round 3)
   'app.name': 'Noospire Dash',
   'app.skip': 'Skip to main content',
 
+  'nav.ai': 'Ask AI', // AI (S6)
   'nav.overview': 'Overview',
   'nav.assets': 'Assets',
   'nav.findings': 'Findings',
   'nav.sources': 'Data sources',
   'nav.scans': 'Assessments',
+  'nav.monitoring': 'Monitoring', 'nav.notifications': 'Notifications', // S5
   'nav.reports': 'Reports',
   'nav.audit': 'Audit log',
   'nav.settings': 'Settings',
@@ -21,6 +25,9 @@ export const en: Record<TKey, string> = {
   'nav.menu': 'Open menu',
   'nav.close': 'Close menu',
 
+  'sso.toAdmin': 'Platform admin',
+  'sso.failed': 'The sign-in link is invalid or has expired.',
+  'sso.toLogin': 'Back to sign-in',
   'top.org': 'Organization',
   'top.project': 'Project',
   'top.allProjects': 'All projects',
@@ -95,7 +102,7 @@ export const en: Record<TKey, string> = {
   'login.lede': 'Track your organization’s security risk in one place.',
   'login.side.claim': 'Security risk, clearly ledgered every day.',
   'login.side.body': 'Collect results from scanners, CI/CD and manual reviews; prioritize the work; report to leadership.',
-  'login.email': 'Email',
+  'login.email': 'Email or username',
   'login.password': 'Password',
   'login.submit': 'Sign in',
   'login.failed': 'Incorrect email or password.',
@@ -292,6 +299,8 @@ export const en: Record<TKey, string> = {
   'fd.d.evidence.none': 'No evidence attached.',
   'fd.d.recommendation': 'Recommendation',
   'fd.d.recommendation.none': 'No recommendation yet.',
+  'fd.d.bugReport': "Vulnerability report",
+  'fd.d.bugReport.sub': "Single-finding report in the international disclosure format: CVSS v3.1, CWE/OWASP, reproduction steps, redacted evidence, impact, remediation, timeline.",
   'fd.d.location': 'Location',
   'fd.d.rule': 'Rule',
   'fd.d.source': 'Source',

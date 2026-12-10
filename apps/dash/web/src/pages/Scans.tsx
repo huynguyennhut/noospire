@@ -7,6 +7,7 @@ import { useOrg } from '../lib/session';
 import { api, newIdempotencyKey, qs, useQuery } from '../lib/api';
 import type { SevCounts } from '../lib/types';
 import { SCAN_CANCEL, SCAN_RUN, useScanT } from './scanStrings';
+import { AiRunSummary } from './AiComponents'; // AI (S6)
 
 type RunStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
 interface Run {
@@ -130,6 +131,7 @@ export function ScanRunPage() {
                   <Tag>{st('run.still', { n: r.findings.still_present })}</Tag>
                 </div>
               </Frame>
+              <AiRunSummary runId={r.id} finished={!active} />
               <Frame title={st('run.jobs')} sub={st('run.jobs.sub')} flush>
                 <div className="table-wrap">
                   <table className="table">

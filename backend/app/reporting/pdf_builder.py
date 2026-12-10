@@ -1,4 +1,4 @@
-"""ReportLab PDF Builder for Noosforge Sentinel.
+"""ReportLab PDF Builder for Noospire Sentinel.
 
 Generates audit-grade Technical Security Assessment and Executive Summary
 reports in vector PDF format using ReportLab 5.1.0.
@@ -78,7 +78,7 @@ class NumberedCanvas(canvas.Canvas):
         self.setFillColor(TEXT_MUTED)
 
         # Running Header
-        self.drawString(54, 755, "NOOSFORGE SENTINEL — SECURITY ASSESSMENT REPORT")
+        self.drawString(54, 755, "NOOSPIRE SENTINEL — SECURITY ASSESSMENT REPORT")
         self.drawRightString(558, 755, "CONFIDENTIAL")
         self.setStrokeColor(BORDER_SUBTLE)
         self.setLineWidth(0.75)
@@ -241,7 +241,7 @@ class ReportLabPDFBuilder:
 
         # Brand Banner
         brand_table = Table(
-            [[Paragraph("NOOSFORGE SENTINEL", self.styles["CoverSubtitle"])]],
+            [[Paragraph("NOOSPIRE SENTINEL", self.styles["CoverSubtitle"])]],
             colWidths=[504],
         )
         brand_table.setStyle(
@@ -285,7 +285,7 @@ class ReportLabPDFBuilder:
             ],
             [
                 Paragraph("<b>Assessment Engine:</b>", self.styles["CoverMeta"]),
-                Paragraph("Noosforge Sentinel Multi-Engine Orchestrator (Nuclei, ZAP, Trivy)", self.styles["CoverMeta"]),
+                Paragraph("Noospire Sentinel Multi-Engine Orchestrator (Nuclei, ZAP, Trivy)", self.styles["CoverMeta"]),
             ],
             [
                 Paragraph("<b>Prepared For:</b>", self.styles["CoverMeta"]),

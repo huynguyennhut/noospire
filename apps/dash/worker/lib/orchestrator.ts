@@ -14,10 +14,11 @@ import { WORKER_ENGINES } from '../engines';
 import { buildContext } from '../engines/ctx';
 import { BudgetExceeded, type EngineInput, type EngineManifest, type EngineResult } from '../engines/types';
 import { ingestEngineResult } from './engine-ingest';
+import { onRunTerminal } from './monitors-changes'; // S5
 
 export const CONSENT_TEXT_VERSION = '2026-12-v1';
 export const CONSENT_TEXT = {
-  vi: 'Tôi xác nhận tổ chức của tôi sở hữu hoặc được ủy quyền đánh giá tài sản này. Tôi đồng ý để NoosPire gửi lưu lượng kiểm tra chủ động ở mức thấp (không tấn công phá hoại, không brute force) tới tài sản trong phạm vi đã duyệt, và hiểu rằng việc này có thể xuất hiện trong nhật ký hoặc hệ thống cảnh báo của chúng tôi.',
+  vi: 'Tôi xác nhận doanh nghiệp của tôi sở hữu hoặc được ủy quyền đánh giá tài sản này. Tôi đồng ý để NoosPire gửi lưu lượng kiểm tra chủ động ở mức thấp (không tấn công phá hoại, không brute force) tới tài sản trong phạm vi đã duyệt, và hiểu rằng việc này có thể xuất hiện trong nhật ký hoặc hệ thống cảnh báo của chúng tôi.',
   en: 'I confirm my organization owns or is authorized to assess this asset. I consent to NoosPire sending low-volume active test traffic (no destructive attacks, no brute force) to the approved in-scope asset, and understand it may appear in our logs or alerting systems.',
 };
 export const MAX_ACTIVE_RUNS = 2;
@@ -42,9 +43,9 @@ export interface RunRow {
 export interface JobRow {
   id: string; run_id: string; org_id: string; engine_id: string; execution: 'WORKER' | 'RUNNER'; status: string; priority: number; input: string;
   attempts: number; max_attempts: number; available_at: string; leased_by: string | null; lease_expires_at: string | null; timeout_s: number;
-  result_summary: string | null; error: string | null; created_at: string; started_at: string | null; finished_at: string | null;
+  progress?: string | null; result_summary: string | null; error: string | null; created_at: string; started_at: string | null; finished_at: string | null;
 }
-interface AssetRow { id: string; org_id: string; project_id: string; name: string; type: string; identifier: string; archived_at: string | null; verification_status: string; scope_status: string }
+interface AssetRow { id: string; org_id: string; project_id: string; name: string; type: string; identifier: string; archived_at: string | null; verification_status: string; scope_status: string; tags?: string }
 
 const addSec = (iso: string, s: number) => new Date(new Date(iso).getTime() + s * 1000).toISOString();
 
@@ -77,6 +78,9 @@ export function manifestOf(row: Pick<RegistryRow, 'id' | 'manifest' | 'execution
   return parseJson<Partial<EngineManifest>>(row.manifest, {});
 }
 
+export const THIRD_PARTY_TAG = 'third-party';
+export const isThirdParty = (a: { tags?: string | null }) => parseJson<string[]>(a.tags ?? null, []).includes(THIRD_PARTY_TAG);
+
 /* ---------------- targets ---------------- */
 /** Hostname an asset is assessed at (null when the asset type has no network target). */
 export function hostOf(a: Pick<AssetRow, 'type' | 'identifier'>): string | null {
@@ -95,7 +99,7 @@ function targetUrlOf(a: Pick<AssetRow, 'type' | 'identifier'>, host: string): st
   return `https://${host}/`;
 }
 
-export function buildInput(asset: AssetRow, host: string, m: Partial<EngineManifest>, extra: { settings: OrgSettings; knownHosts?: string[] }): EngineInput {
+export function buildInput(asset: AssetRow, host: string, m: Partial<EngineManifest>, extra: { settings: OrgSettings; knownHosts?: string[]; cveIds?: string[] }): EngineInput {
   const allow = new Set([host]);
   if (asset.type === 'DOMAIN') {
     // Ownership of a DOMAIN (DNS proof) covers its own www./mta-sts. names; nothing else.
@@ -113,6 +117,8 @@ export function buildInput(asset: AssetRow, host: string, m: Partial<EngineManif
     limits: { max_requests: rl.max_requests, max_minutes: Math.max(1, Math.ceil((m.timeout_s ?? 600) / 60)), rps: rl.rps },
     config: {
       ...(Array.isArray(selectors) ? { dkim_selectors: selectors.filter((s): s is string => typeof s === 'string').slice(0, 10) } : {}),
+      // CVE checks a person approved (engine_proposals); the runner still only has detection templates for them.
+      ...(m.id === 'nuclei_safe' && extra.cveIds?.length ? { cve_ids: extra.cveIds } : {}),
       ...(m.id === 'ct_discovery' && extra.knownHosts ? { known_hosts: extra.knownHosts } : {}),
     },
   };
@@ -131,7 +137,7 @@ export function jobView(j: JobRow) {
   return {
     id: j.id, run_id: j.run_id, engine_id: j.engine_id, execution: j.execution, status: j.status, attempts: j.attempts, max_attempts: j.max_attempts,
     available_at: j.available_at, lease_expires_at: j.lease_expires_at, result_summary: parseJson(j.result_summary, null),
-    error: j.error, created_at: j.created_at, started_at: j.started_at, finished_at: j.finished_at,
+    progress: parseJson(j.progress, null), error: j.error, created_at: j.created_at, started_at: j.started_at, finished_at: j.finished_at,
   };
 }
 
@@ -140,6 +146,8 @@ export const CreateScanSchema = z.object({
   asset_id: z.string().min(1).max(64),
   profile_id: z.string().min(1).max(32),
   consent: z.object({ accepted: z.boolean(), text_version: z.string().max(40) }).nullish(),
+  // 0015: optional subset of the profile's engines. Can only narrow a profile, never add engines or raise the tier.
+  engines: z.array(z.string().regex(/^[a-z0-9_]{2,40}$/)).min(1).max(30).nullish(),
 });
 export type CreateScan = z.infer<typeof CreateScanSchema>;
 
@@ -159,7 +167,7 @@ export async function createRun(env: Env, org: OrgContext, user: SessionUser, b:
   // 1. org ACTIVE; asset in project scope.
   if (org.status !== 'ACTIVE') throw new HttpError(403, 'org_inactive', 'Organization is not active');
   const asset = await db.prepare(
-    'SELECT id, org_id, project_id, name, type, identifier, archived_at, verification_status, scope_status FROM assets WHERE id = ? AND org_id = ?',
+    'SELECT id, org_id, project_id, name, type, identifier, archived_at, verification_status, scope_status, tags FROM assets WHERE id = ? AND org_id = ?',
   ).bind(b.asset_id, org.orgId).first<AssetRow>();
   if (!asset || asset.archived_at) throw notFound();
   requireProject(org, asset.project_id);
@@ -176,12 +184,17 @@ export async function createRun(env: Env, org: OrgContext, user: SessionUser, b:
     throw new HttpError(422, 'consent_required', 'This profile sends active traffic; consent is required', { text_version: CONSENT_TEXT_VERSION });
   }
   if (profile.max_tier === 'L2') throw new HttpError(422, 'tier_unavailable', 'L2 testing is not available');
+  // Hosted by someone else (CDN, SaaS): the customer's consent does not cover that provider's machines.
+  if (needsConsent && isThirdParty(asset)) throw new HttpError(422, 'third_party', 'This host is run by a third party; only the configuration check is allowed');
   const host = hostOf(asset);
   if (!host) throw new HttpError(422, 'invalid_target', 'This asset type or identifier cannot be assessed by network engines');
 
   // 6 (computed before 4/5 so a run with no engines never consumes quota).
   const registry = (await db.prepare('SELECT * FROM engine_registry').all<RegistryRow>()).results;
-  const wanted = parseJson<string[]>(profile.engines, []);
+  const inProfile = parseJson<string[]>(profile.engines, []);
+  const only = b.engines?.length ? new Set(b.engines) : null;
+  const wanted = only ? inProfile.filter((id) => only.has(id)) : inProfile;
+  if (only && !wanted.length) throw new HttpError(422, 'no_engines', 'None of the selected engines belongs to this profile', { profile_engines: inProfile });
   const picked: { id: string; execution: 'WORKER' | 'RUNNER'; manifest: Partial<EngineManifest> }[] = [];
   const skipped: { engine_id: string; reason: string }[] = [];
   for (const id of wanted) {
@@ -206,6 +219,10 @@ export async function createRun(env: Env, org: OrgContext, user: SessionUser, b:
     ? (await db.prepare('SELECT type, identifier FROM assets WHERE org_id = ? AND archived_at IS NULL LIMIT 2000').bind(org.orgId).all<AssetRow>()).results
       .map((a) => hostOf(a)).filter((x): x is string => !!x)
     : undefined;
+  const cveIds = picked.some((p) => p.id === 'nuclei_safe')
+    ? (await db.prepare(`SELECT cve FROM engine_proposals WHERE org_id = ? AND status = 'APPROVED' AND cve IS NOT NULL ORDER BY decided_at DESC LIMIT 50`).bind(org.orgId).all<{ cve: string }>()).results
+      .map((x) => x.cve).filter((x) => /^CVE-\d{4}-\d{4,7}$/.test(x))
+    : undefined;
   const summary = { host, engines: picked.map((p) => p.id), skipped };
   const stmts: D1PreparedStatement[] = [
     db.prepare(
@@ -217,7 +234,7 @@ export async function createRun(env: Env, org: OrgContext, user: SessionUser, b:
       org.orgId, MAX_ACTIVE_RUNS, org.orgId, day, limit),
   ];
   for (const p of picked) {
-    const input = buildInput(asset, host, p.manifest, { settings, knownHosts });
+    const input = buildInput(asset, host, p.manifest, { settings, knownHosts, cveIds });
     stmts.push(db.prepare(
       `INSERT INTO scan_jobs (id, run_id, org_id, engine_id, execution, status, priority, input, attempts, max_attempts, available_at, timeout_s, created_at)
        SELECT ?,?,?,?,?, 'QUEUED', 5, ?, 0, 3, ?, ?, ? WHERE EXISTS (SELECT 1 FROM scan_runs WHERE id = ?)`,
@@ -304,7 +321,7 @@ export async function leaseJobs(db: D1Database, o: { execution: 'WORKER' | 'RUNN
   const ph = o.engines.map(() => '?').join(',');
   const leaseExpr = o.leaseS ? `?` : `strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+' || (timeout_s + ${RUNNER_LEASE_GRACE_S}) || ' seconds')`;
   const rs = await db.prepare(
-    `UPDATE scan_jobs SET status = 'LEASED', leased_by = ?, attempts = attempts + 1, started_at = COALESCE(started_at, ?),
+    `UPDATE scan_jobs SET status = 'LEASED', progress = NULL, leased_by = ?, attempts = attempts + 1, started_at = COALESCE(started_at, ?),
             lease_expires_at = ${leaseExpr}, error = NULL
       WHERE id IN (SELECT j.id FROM scan_jobs j JOIN engine_registry e ON e.id = j.engine_id AND e.enabled = 1 AND e.execution = j.execution
                     WHERE j.execution = ? AND j.status = 'QUEUED' AND j.available_at <= ? AND j.engine_id IN (${ph})
@@ -404,8 +421,10 @@ export async function rollUpRun(db: D1Database, runId: string): Promise<string |
   if (total && done === total) {
     const ok = c.SUCCEEDED ?? 0;
     status = ok === total ? 'SUCCEEDED' : ok > 0 ? 'PARTIAL' : (c.CANCELLED ?? 0) === total ? 'CANCELLED' : 'FAILED';
-    await db.prepare(`UPDATE scan_runs SET status = ?, finished_at = COALESCE(finished_at, ?), summary = json_set(summary, '$.jobs', json(?))
+    const fin = await db.prepare(`UPDATE scan_runs SET status = ?, finished_at = COALESCE(finished_at, ?), summary = json_set(summary, '$.jobs', json(?))
                        WHERE id = ? AND status IN ('QUEUED','RUNNING')`).bind(status, t, JSON.stringify(c), runId).run();
+    // S5 hook (lib/monitors-changes.ts): once per run, on the transition to terminal → scan.failed/completed events + monitor status.
+    if (fin.meta.changes) await onRunTerminal(db, runId, status).catch((e) => console.error('onRunTerminal', e instanceof Error ? e.message : String(e)));
   } else {
     status = (c.LEASED ?? 0) > 0 || done > 0 ? 'RUNNING' : 'QUEUED';
     await db.prepare(`UPDATE scan_runs SET status = ?, started_at = CASE WHEN ? = 'RUNNING' THEN COALESCE(started_at, ?) ELSE started_at END
@@ -414,17 +433,30 @@ export async function rollUpRun(db: D1Database, runId: string): Promise<string |
   return status;
 }
 
+/** Runs whose jobs all ended but which were never closed (the Worker died, or D1 refused, between the two writes).
+ *  Left open they hold a concurrency slot for ever and stop every later scan of the business (2026-12-10). */
+export async function closeOrphanRuns(db: D1Database): Promise<number> {
+  const rows = (await db.prepare(
+    `SELECT id FROM scan_runs r WHERE status IN ('QUEUED','RUNNING') AND EXISTS (SELECT 1 FROM scan_jobs j WHERE j.run_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM scan_jobs j WHERE j.run_id = r.id AND j.status NOT IN ('SUCCEEDED','FAILED','DEAD','CANCELLED')) LIMIT 20`,
+  ).all<{ id: string }>()).results;
+  for (const r of rows) await rollUpRun(db, r.id);
+  return rows.length;
+}
+
 /* ---------------- Worker execution (cron) ---------------- */
-export async function runWorkerJobs(env: Env, budgetMs: number): Promise<Record<string, number>> {
+export async function runWorkerJobs(env: Env, budgetMs: number, onProgress?: (runId: string) => Promise<void>): Promise<Record<string, number>> {
   const end = Date.now() + budgetMs;
   const db = env.DB;
   await syncWorkerEngines(db);
   const rq = await requeueExpired(db);
+  await closeOrphanRuns(db);
   const out: Record<string, number> = { ran: 0, succeeded: 0, failed: 0, requeued: rq.requeued, dead: rq.dead + rq.stale };
   while (Date.now() < end - 3000) {
     const [job] = await leaseJobs(db, { execution: 'WORKER', leasedBy: 'worker', engines: Object.keys(WORKER_ENGINES), max: 1, leaseS: WORKER_LEASE_S });
     if (!job) break;
     out.ran++;
+    await onProgress?.(job.run_id).catch(() => undefined);
     const eng = WORKER_ENGINES[job.engine_id];
     const input = parseJson<EngineInput | null>(job.input, null);
     let result: EngineResult;
@@ -445,6 +477,7 @@ export async function runWorkerJobs(env: Env, budgetMs: number): Promise<Record<
     try {
       const o = await completeJob(env, job, 'worker', result, `engine:${job.engine_id}`);
       if (o?.job_status === 'SUCCEEDED') out.succeeded++; else out.failed++;
+      await onProgress?.(job.run_id).catch(() => undefined);
     } catch (e) {
       console.error('worker job complete failed', job.id, e instanceof Error ? e.message : String(e));
       out.failed++;

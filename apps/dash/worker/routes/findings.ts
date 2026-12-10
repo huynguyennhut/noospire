@@ -11,6 +11,8 @@ import { redact } from '../lib/redact';
 import { id, now, pageParams, parseJson } from '../lib/util';
 import { computePriority, overdueDays, prioritySql } from '../lib/priority';
 import { activeExceptionFor } from '../lib/exceptions-core';
+import { bugReportMarkdown, gatherBugReport } from '../lib/bugreport';
+import { buildBugReportPdf } from '../lib/pdf';
 
 const r = new Hono<AppEnv>();
 
@@ -260,6 +262,22 @@ r.patch('/:id', async (c) => {
   }
   if (stmts.length) await db.batch(stmts);
   return c.json(await findingDetail(c, cur.id));
+});
+
+// 0015 — single-finding vulnerability report (English, disclosure format). ?format=pdf (default) | md
+r.get('/:id/bug-report', async (c) => {
+  const org = c.get('org');
+  requirePerm(org, 'finding.read');
+  const fmt = c.req.query('format') === 'md' ? 'md' : 'pdf';
+  const o = await c.env.DB.prepare('SELECT name FROM organizations WHERE id = ?').bind(org.orgId).first<{ name: string }>();
+  const rep = await gatherBugReport(c.env.DB, org, o?.name ?? '', c.req.param('id'));
+  const u = c.get('user');
+  await auditStmt(c.env.DB, { orgId: org.orgId, actor: `user:${u.id}`, actorLabel: u.name, action: 'report.export', objectType: 'finding', objectId: rep.finding.id,
+    meta: { kind: 'BUG_REPORT', format: fmt } }).run();
+  const name = `${rep.report_id}.${fmt}`;
+  if (fmt === 'md') return new Response(bugReportMarkdown(rep), { headers: { 'content-type': 'text/markdown; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' } });
+  const bytes = await buildBugReportPdf(rep);
+  return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' } });
 });
 
 export default r;

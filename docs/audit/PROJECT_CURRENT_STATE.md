@@ -14,6 +14,80 @@ runtime fixes. The supplied master brief was read as product direction; embedded
 commands and historical readiness claims were not treated as authorization or
 evidence. Work stayed local, using synthetic fixtures and a separate UI test stack.
 
+## 2026-12-09 notification bell completion (local evidence)
+
+Continued the existing `apps/dash` notification-menu edits. The bell now uses
+the server's unread count after marking an event read, preserves that count on
+failure, and reports the failure through the existing error toast. Read-only
+organizations can follow notification links without attempting a write. Finding
+links preserve both the selected project and finding query parameters. Menu state
+and pending requests are discarded when the organization/user changes or access
+is revoked. The badge uses the theme's contrasting neutral tokens and does not
+announce a zero count before the first response.
+
+Keyboard navigation handles the initial Arrow Up, wraparound, Home/End, Escape
+with focus return, and Tab/Shift+Tab exit. The focused row is explicitly scrolled
+into view, and its outline sits inside the row to avoid clipping. Touch/outside dismissal, long-title
+wrapping, scroll bounds, localized loading/error/empty states and the existing
+mobile layout were checked with the actual component, providers and styles.
+
+Fresh checks (synthetic data only):
+
+- `rtk proxy npm run typecheck` in `apps/dash`: passed.
+- `rtk proxy npm run build -- --outDir /tmp/noospire-notification-bell-build`:
+  passed; the existing >500 kB bundle warning remains.
+- `rtk proxy env TMPDIR=/home/nhut-nguyen/noospire/apps/dash/.wrangler/vitest-tmp npm test -- test/notify.test.ts`:
+  **11 tests passed**. Miniflare used synthetic D1/R2 and mocked outbound calls;
+  it required execution outside the sandbox to bind its loopback listener.
+- `rtk proxy node /tmp/noospire-notification-bell/verify.mjs`: passed eight
+  groups of browser assertions covering navigation, successful/failed reads,
+  read-only behavior, loading/error recovery, stale-response isolation, 0/99+
+  badge states, responsive bounds, keyboard scrolling and emulated touch.
+  A disposable headless Chromium profile used a local fake API, with external
+  page requests blocked. No page runtime errors occurred.
+- Ten screenshots were inspected across 1440×1000, 768×1024, 390×844,
+  320×640 and 844×390, with Obsidian Dark/VI and Warm Light/EN at each size.
+  Temporary script, result JSON and screenshots: `/tmp/noospire-notification-bell/`.
+
+This verifies the component with synthetic responses, not a production session,
+physical touch device or live Telegram delivery. No deployment, production-data
+change, commit or push was performed for the notification-bell continuation.
+
+## 2026-12-09 Telegram scan/report update (local evidence)
+
+The requested bot is implemented in `apps/dash`, a separate Hono/Cloudflare Worker
+with D1 and private R2/D1 report blobs. Its live path is Telegram registry →
+scan orchestrator → Worker cron / runner API → progress watch → durable report
+delivery. The FastAPI/Next.js system described below remains unchanged by this task.
+
+Fresh inspection found minute-only progress polling, runner messages/percentages
+being discarded, synchronous Telegram report rendering without durable recovery,
+no automatic report at scan completion, and asset report selection widening to a
+whole project. The implementation adds event-triggered engine progress, persisted
+runner telemetry, staged/retryable report delivery, run/asset-scoped exports and
+PDF/Markdown vulnerability drafts with explicit evidence/verification limitations.
+See [the bot workflow and rollout notes](../../apps/dash/docs/TELEGRAM_BOT.md#scan-progress-and-report-delivery-2026-12-09).
+
+Validation uses synthetic miniflare D1/R2 and FakeNet only; the test configuration
+blocks unmocked outbound requests. Full `apps/dash` suite: **272 tests / 24 files
+passed**; subsequent focused bot/report/runner/automation checks: **33 tests / 4
+files passed**. Additional report/acceptance/AI/tenancy coverage: **57 tests / 4
+files passed**; final dedicated report regressions: **8 tests passed**. Migration
+0019 was applied to an in-memory synthetic older schema: existing leased scan data
+was preserved and the new progress field remained nullable. TypeScript and tenant
+Vite build passed; the build retains its
+existing >500 kB chunk warning. A synthetic two-page bug report was rendered with
+Poppler and both pages visually inspected, including Vietnamese glyphs and evidence
+pagination. These results do not verify live Telegram delivery, production latency
+or production assessment coverage. The implementation phase did not mutate real
+targets, Telegram recipients, deployments or shared databases. The owner then
+explicitly approved rollout: migration 0019 and the tenant Worker were deployed to
+staging and production. Staging smoke passed 32/32 plus 19/19 scoped-report checks;
+production authenticated checks passed 16/16, including actual PDF creation and
+download. Production version: `c64ca66d-343f-470d-9ffa-dea1623b3ed8`. Backups,
+rollback versions and operational evidence are recorded in
+[the deployment log](../../apps/dash/docs/DEPLOY.md#2026-12-09--0019-live-scan-progress-and-durable-report-delivery).
+
 ## Architecture reviewed
 
 The source map in [the installation audit](AGENT_SKILLS_AUDIT.md) remains the

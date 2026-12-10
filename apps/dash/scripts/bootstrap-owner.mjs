@@ -7,7 +7,7 @@
 // Usage (the password is read from the env var, never from argv, never printed):
 //   OWNER_PASSWORD='…' node scripts/bootstrap-owner.mjs \
 //     --email owner@example.com --name "Tên chủ sở hữu" --org "Tên tổ chức" > .wrangler/bootstrap.sql
-//   npx wrangler d1 execute DB --remote --env staging --file .wrangler/bootstrap.sql
+//   npx wrangler d1 execute DB --remote --env production --file .wrangler/bootstrap.sql
 //   rm .wrangler/bootstrap.sql   # contains a password hash
 // See docs/DEPLOY.md. Requires Node 20+. No network access.
 import { webcrypto } from 'node:crypto';

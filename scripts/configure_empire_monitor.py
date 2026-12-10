@@ -50,7 +50,7 @@ async def configure(db, schedule_id: uuid.UUID, *, queue_first_run=False, mode="
     if await active_work(db, schedule_id):
         raise ValueError("Schedule still has active work; allow it to finish before reconfiguration")
     now = datetime.now(timezone.utc)
-    marker = "noosforge:public-monitor"
+    marker = "noospire:public-monitor"
     grant = (await db.execute(select(AssetAssessmentScope).where(
         AssetAssessmentScope.asset_id == asset.id, AssetAssessmentScope.created_by == marker))).scalars().first()
     if grant is None:

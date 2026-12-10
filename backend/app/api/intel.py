@@ -7,7 +7,7 @@ Endpoints:
 - GET /api/v1/threat-intel/cves
 - GET /api/v1/threat-intel/kev
 - POST /api/v1/threat-intel/epss/batch
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations

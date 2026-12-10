@@ -1,7 +1,7 @@
 import urllib.request
 import json
 
-BASE_URL = "https://noosforge-soc.pages.dev"
+BASE_URL = "https://noospire-soc.pages.dev"
 headers = {
     "User-Agent": "Mozilla/5.0",
     "Content-Type": "application/json"

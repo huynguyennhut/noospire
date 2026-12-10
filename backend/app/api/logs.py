@@ -150,7 +150,7 @@ async def export_logs(
             content=csv_content,
             media_type="text/csv",
             headers={
-                "Content-Disposition": "attachment; filename=noosforge_logs.csv",
+                "Content-Disposition": "attachment; filename=noospire_logs.csv",
             },
         )
     else:
@@ -169,7 +169,7 @@ async def export_logs(
             content=json.dumps(log_dicts, indent=2),
             media_type="application/json",
             headers={
-                "Content-Disposition": "attachment; filename=noosforge_logs.json",
+                "Content-Disposition": "attachment; filename=noospire_logs.json",
             },
         )
 

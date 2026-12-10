@@ -22,7 +22,7 @@ function assert(condition, message, detail = {}) {
 }
 
 console.log('='.repeat(70));
-console.log('NOOSFORGE SVG CHART MATHEMATICS & BOUNDARY ADVERSARIAL VERIFIER');
+console.log('NOOSPIRE SVG CHART MATHEMATICS & BOUNDARY ADVERSARIAL VERIFIER');
 console.log('='.repeat(70));
 
 // -----------------------------------------------------------------------------

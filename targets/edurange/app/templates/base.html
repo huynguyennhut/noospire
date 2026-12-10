@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}EduRange{% endblock %}</title>
+  <style>
+    :root { --bg:#0f1115; --card:#171a21; --line:#272b36; --fg:#e7e9ee; --muted:#9aa3b2; --acc:#4f8cff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+    header { display:flex; align-items:center; gap:18px; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+    header a { color:var(--fg); text-decoration:none; }
+    header .brand { font-weight:800; letter-spacing:.5px; color:var(--acc); }
+    header nav { display:flex; gap:16px; margin-left:auto; align-items:center; }
+    header nav a { color:var(--muted); font-size:14px; }
+    .wrap { max-width:960px; margin:28px auto; padding:0 24px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+    .card h3 { margin:0 0 6px; }
+    input, textarea, select { width:100%; padding:10px; margin:6px 0 12px; background:#0c0e13; border:1px solid var(--line); border-radius:8px; color:var(--fg); }
+    button, .btn { background:var(--acc); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-block; }
+    .muted { color:var(--muted); font-size:13px; }
+    .err { color:#ff6b6b; }
+    .banner { background:#3a1d1d; border:1px solid #6b2b2b; color:#ffb4b4; padding:8px 24px; font-size:12px; text-align:center; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    label { font-size:13px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="banner">⚠ TRAINING TARGET — intentionally vulnerable. Do not deploy publicly or store real data.</div>
+  <header>
+    <a class="brand" href="/">EduRange</a>
+    <nav>
+      <a href="/">Courses</a>
+      {% if user %}
+        <a href="/dashboard">Dashboard</a>
+        <a href="/profile">Profile</a>
+        <span class="muted">{{ user.username }} ({{ user.role }})</span>
+        <a href="/logout">Logout</a>
+      {% else %}
+        <a href="/login">Login</a>
+        <a class="btn" href="/signup">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <div class="wrap">{% block content %}{% endblock %}</div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+id: edurange-open-redirect
+info:
+  name: Open redirect via /go?next=
+  author: noospire
+  severity: medium
+  tags: redirect
+http:
+  - method: GET
+    path: ["{{BaseURL}}/go?next=https://evil.example/"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [307]
+      - type: dsl
+        dsl: ["contains(tolower(all_headers), 'location: https://evil.example/')"]

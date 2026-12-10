@@ -2,7 +2,7 @@
 
 Supports token bucket rate limiting, max 90-day date chunking, CVSS v3.1/v2/v4 parsing,
 SSVC v2.0.3 decision extraction, and offline fallback fixtures.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ class NVDClient:
     def _get_headers(self) -> Dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
         if self.api_key:
             headers["apiKey"] = self.api_key

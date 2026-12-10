@@ -7,12 +7,17 @@ import { projectFilter } from './rbac';
 import { redact } from './redact';
 import { badRequest } from './errors';
 import { computePriority } from './priority';
+import { aiNarrativesForReport, type AiNarrative } from './ai-report'; // AI (S6) hook
+import { parseJson } from './util';
+import { DEFAULT_DUE_DAYS } from './ingest-core';
 
 export type Environment = 'production' | 'staging' | 'development' | 'other';
 export const ENVIRONMENTS: Environment[] = ['production', 'staging', 'development', 'other'];
 
 export interface ReportFilters {
   project_id?: string;
+  asset_id?: string;
+  run_id?: string;
   environment?: Environment;
   from?: string;
   to?: string;
@@ -67,6 +72,8 @@ function assetScope(org: OrgContext, f: ReportFilters, a = 'a'): Frag {
   const conds = [`${a}.org_id = ?`, `${a}.archived_at IS NULL`, pf.sql];
   const binds: unknown[] = [org.orgId, ...pf.binds];
   if (f.project_id) { conds.push(`${a}.project_id = ?`); binds.push(f.project_id); }
+  if (f.asset_id) { conds.push(`${a}.id = ?`); binds.push(f.asset_id); }
+  if (f.run_id) { conds.push(`EXISTS (SELECT 1 FROM scan_runs sr WHERE sr.id = ? AND sr.org_id = ${a}.org_id AND sr.asset_id = ${a}.id)`); binds.push(f.run_id); }
   if (f.environment) { conds.push(`${a}.environment = ?`); binds.push(f.environment); }
   return { sql: conds.join(' AND '), binds };
 }
@@ -77,6 +84,8 @@ function findingScope(org: OrgContext, f: ReportFilters, withSeverity: boolean):
   const conds = ['f.org_id = ?', 'a.org_id = f.org_id', pf.sql];
   const binds: unknown[] = [org.orgId, ...pf.binds];
   if (f.project_id) { conds.push('f.project_id = ?'); binds.push(f.project_id); }
+  if (f.asset_id) { conds.push('f.asset_id = ?'); binds.push(f.asset_id); }
+  if (f.run_id) { conds.push('(f.last_scan_run_id = ? OR EXISTS (SELECT 1 FROM finding_evidence fe WHERE fe.org_id = f.org_id AND fe.finding_id = f.id AND fe.scan_run_id = ?))'); binds.push(f.run_id, f.run_id); }
   if (f.environment) { conds.push('a.environment = ?'); binds.push(f.environment); }
   if (withSeverity && f.severity?.length) {
     conds.push(`f.severity IN (${f.severity.map(() => '?').join(',')})`);
@@ -90,12 +99,18 @@ function sourceScope(org: OrgContext, f: ReportFilters): Frag {
   const conds = ['s.org_id = ?', 's.archived_at IS NULL', `(s.project_id IS NULL OR ${pf.sql})`];
   const binds: unknown[] = [org.orgId, ...pf.binds];
   if (f.project_id) { conds.push('(s.project_id IS NULL OR s.project_id = ?)'); binds.push(f.project_id); }
+  if (f.asset_id) {
+    conds.push(`(EXISTS (SELECT 1 FROM findings sf WHERE sf.org_id = s.org_id AND sf.source_id = s.id AND sf.asset_id = ?) OR EXISTS (SELECT 1 FROM imports si, json_each(si.asset_ids) sa WHERE si.org_id = s.org_id AND si.source_id = s.id AND sa.value = ?))`);
+    binds.push(f.asset_id, f.asset_id);
+  }
   return { sql: conds.join(' AND '), binds };
 }
 
 const ASSET_HAS_NO_DATA = `NOT EXISTS (SELECT 1 FROM findings fx WHERE fx.org_id = a.org_id AND fx.asset_id = a.id)
   AND NOT EXISTS (SELECT 1 FROM imports i, json_each(i.asset_ids) j
-                   WHERE i.org_id = a.org_id AND i.status = 'SUCCEEDED' AND j.value = a.id)`;
+                   WHERE i.org_id = a.org_id AND i.status = 'SUCCEEDED' AND j.value = a.id)
+  AND NOT EXISTS (SELECT 1 FROM scan_runs sr JOIN scan_jobs sj ON sj.run_id = sr.id AND sj.org_id = sr.org_id
+                  WHERE sr.org_id = a.org_id AND sr.asset_id = a.id AND sj.status = 'SUCCEEDED')`;
 
 /* ---------------- Source freshness ---------------- */
 
@@ -107,6 +122,7 @@ export function sourceState(s: { health: string; last_success_at: string | null;
 }
 
 async function loadSources(db: D1Database, org: OrgContext, f: ReportFilters, nowIso: string): Promise<SourceFreshness[]> {
+  if (f.run_id) return []; // Run coverage comes from jobs, not unrelated import sources.
   const sc = sourceScope(org, f);
   const { results } = await db.prepare(
     `SELECT s.id, s.name, s.kind, s.health, s.last_success_at, s.last_error_at, s.expected_interval_hours
@@ -202,7 +218,15 @@ export interface FindingRow {
   asset_name: string; asset_identifier: string; asset_type: string; environment: string;
   criticality: string; exposure: string; project_name: string; assignee_name: string | null;
   priority?: { score: number; reasons: string[] };
+  // Additive (pentest-standard technical report, 0014): engine metadata + latest evidence rows.
+  category?: string | null; confidence?: string | null; refs?: string | null; engine_id?: string | null; verification_status?: string | null;
+  evidence_items?: { kind: string; data: string; observed_at: string }[];
 }
+
+export interface PentestScopeAsset { name: string; identifier: string; type: string; environment: string; verification_status: string; scope_status: string; project_name: string; last_scan_at: string | null }
+export interface PentestRun { id: string; asset_name: string; profile_id: string; status: string; trigger: string; created_at: string; finished_at: string | null; engines: string | null; summary: string; jobs?: { engine_id: string; status: string; error: string | null }[] }
+export interface PentestEngine { id: string; name: string; category: string; tier: string; execution: string; current_version: string | null }
+export interface PentestData { assets: PentestScopeAsset[]; assets_total: number; runs: PentestRun[]; engines: PentestEngine[]; due_days: Record<string, number | null>; pending?: { total: number; dead: number } }
 
 export interface NotAssessedAsset { name: string; identifier: string; type: string; environment: string; project_name: string }
 
@@ -221,12 +245,17 @@ export interface ReportData {
   overdue: FindingRow[];
   findings: FindingRow[];          // TECHNICAL only (empty for EXECUTIVE)
   findings_truncated: boolean;
+  /** Additive (AI, S6): cached AI executive narratives (EXECUTIVE only; empty when none). */
+  ai_narratives?: AiNarrative[];
+  /** Additive (0014): TECHNICAL only — scope, engagement timeline and tooling for the pentest-standard report. */
+  pentest?: PentestData;
 }
 
 const FINDING_COLS = `f.id, f.title, f.severity, f.status, f.rule_id, f.location, f.cve, f.cvss, f.kev, f.evidence,
   f.recommendation, f.due_at, f.first_seen_at, f.last_seen_at, f.needs_review,
   a.name AS asset_name, a.identifier AS asset_identifier, a.type AS asset_type, a.environment,
-  a.criticality, a.exposure, p.name AS project_name, u.name AS assignee_name`;
+  a.criticality, a.exposure, p.name AS project_name, u.name AS assignee_name,
+  f.category, f.confidence, f.refs, f.engine_id, f.verification_status`;
 const FINDING_JOINS = `FROM findings f
   JOIN assets a ON a.id = f.asset_id
   JOIN projects p ON p.id = f.project_id AND p.org_id = f.org_id
@@ -263,7 +292,7 @@ export async function gatherReportData(
       : Promise.resolve(null),
     db.prepare(`SELECT a.name, a.identifier, a.type, a.environment, p.name AS project_name
                   FROM assets a JOIN projects p ON p.id = a.project_id AND p.org_id = a.org_id
-                 WHERE ${as.sql} AND ${ASSET_HAS_NO_DATA} ORDER BY p.name, a.name LIMIT 500`)
+                 WHERE ${as.sql} AND a.scope_status <> 'PENDING_APPROVAL' AND ${ASSET_HAS_NO_DATA} ORDER BY p.name, a.name LIMIT 500`)
       .bind(...as.binds).all<NotAssessedAsset>(),
     db.prepare(`SELECT ${FINDING_COLS} ${FINDING_JOINS} WHERE ${fs.sql} AND f.status IN ${OPEN_SQL} LIMIT ${MAX_TECH_ROWS}`)
       .bind(...fs.binds).all<FindingRow>(),
@@ -286,6 +315,7 @@ export async function gatherReportData(
   const truncated = techRows.results.length > maxRows;
   const findings = techRows.results.slice(0, maxRows).map((r) => clean(withPriority(r), 2000));
 
+  const pentest = kind === 'TECHNICAL' ? await gatherPentest(db, org, filters, period, findings) : undefined;
   const progress = overview.trend.reduce((acc, p) => ({ opened: acc.opened + p.new, resolved: acc.resolved + p.resolved }), { opened: 0, resolved: 0 });
 
   return {
@@ -299,7 +329,7 @@ export async function gatherReportData(
     sources: overview.sources,
     not_assessed: {
       assets: naAssets.results,
-      assets_count: overview.coverage.assets_without_data,
+      assets_count: naAssets.results.length,
       sources_never: overview.sources.filter((s) => s.state === 'never'),
     },
     progress,
@@ -307,7 +337,58 @@ export async function gatherReportData(
     overdue,
     findings,
     findings_truncated: truncated,
+    ai_narratives: kind === 'EXECUTIVE' ? await aiNarrativesForReport(db, org, { ...period, project_id: filters.project_id, asset_id: filters.asset_id, run_id: filters.run_id }) : [],
+    pentest,
   };
+}
+
+const PENTEST_EVIDENCE_FINDINGS = 300;
+async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, period: { from: string; to: string }, findings: FindingRow[]): Promise<PentestData> {
+  const as = assetScope(org, f);
+  const [assets, total, runs, orgRow, pending] = await Promise.all([
+    db.prepare(`SELECT a.name, a.identifier, a.type, a.environment, a.verification_status, a.scope_status, p.name AS project_name,
+                       (SELECT MAX(r.created_at) FROM scan_runs r WHERE r.org_id = a.org_id AND r.asset_id = a.id) AS last_scan_at
+                  FROM assets a JOIN projects p ON p.id = a.project_id AND p.org_id = a.org_id
+                 WHERE ${as.sql} AND a.scope_status <> 'PENDING_APPROVAL' ORDER BY a.scope_status, p.name, a.name LIMIT 300`).bind(...as.binds).all<PentestScopeAsset>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM assets a WHERE ${as.sql} AND a.scope_status = 'IN_SCOPE'`).bind(...as.binds).first<{ n: number }>(),
+    db.prepare(`SELECT r.id, a.name AS asset_name, r.profile_id, r.status, r.trigger, r.created_at, r.finished_at, r.summary,
+                       (SELECT group_concat(DISTINCT j.engine_id) FROM scan_jobs j WHERE j.run_id = r.id) AS engines
+                  FROM scan_runs r JOIN assets a ON a.id = r.asset_id
+                 WHERE ${as.sql} ${f.run_id ? 'AND r.id = ?' : ''} AND r.created_at >= ? AND r.created_at <= ? ORDER BY r.created_at DESC LIMIT 150`)
+      .bind(...as.binds, ...(f.run_id ? [f.run_id] : []), period.from, period.to).all<PentestRun>(),
+    db.prepare('SELECT settings FROM organizations WHERE id = ?').bind(org.orgId).first<{ settings: string | null }>(),
+    db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(a.tags LIKE '%"dead-dns"%'), 0) AS dead FROM assets a WHERE ${as.sql} AND a.scope_status = 'PENDING_APPROVAL'`).bind(...as.binds).first<{ total: number; dead: number }>(),
+  ]);
+  if (f.run_id && runs.results[0]) {
+    runs.results[0].jobs = (await db.prepare('SELECT engine_id, status, error FROM scan_jobs WHERE run_id = ? AND org_id = ? ORDER BY engine_id')
+      .bind(f.run_id, org.orgId).all<{ engine_id: string; status: string; error: string | null }>()).results
+      .map(j => ({ ...j, error: redact(j.error, 250) }));
+  }
+  const used = new Set<string>();
+  for (const r of runs.results) for (const e of (r.engines ?? '').split(',')) if (e) used.add(e);
+  for (const x of findings) if (x.engine_id) used.add(x.engine_id);
+  const ids = [...used].slice(0, 90);
+  const engines = ids.length
+    ? (await db.prepare(`SELECT id, name, category, tier, execution, current_version FROM engine_registry WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY execution, tier, id`)
+      .bind(...ids).all<PentestEngine>()).results
+    : [];
+  // Latest two evidence rows per finding (first N findings only; evidence is stored redacted).
+  const fids = findings.slice(0, PENTEST_EVIDENCE_FINDINGS).map((x) => x.id);
+  const byId = new Map<string, FindingRow['evidence_items']>();
+  for (let i = 0; i < fids.length; i += 90) {
+    const part = fids.slice(i, i + 90);
+    const rows = (await db.prepare(`SELECT finding_id, kind, data, observed_at FROM finding_evidence WHERE org_id = ? ${f.run_id ? 'AND scan_run_id = ?' : ''} AND finding_id IN (${part.map(() => '?').join(',')})
+                                     ORDER BY observed_at DESC`).bind(org.orgId, ...(f.run_id ? [f.run_id] : []), ...part).all<{ finding_id: string; kind: string; data: string; observed_at: string }>()).results;
+    for (const r of rows) {
+      const list = byId.get(r.finding_id) ?? [];
+      if (list.length < 2) list.push({ kind: r.kind, data: redact(r.data, 1500) ?? '', observed_at: r.observed_at });
+      byId.set(r.finding_id, list);
+    }
+  }
+  for (const x of findings) x.evidence_items = byId.get(x.id) ?? [];
+  const settings = parseJson<{ default_due_days?: Record<string, number | null> }>(orgRow?.settings ?? null, {});
+  const due_days: Record<string, number | null> = { ...DEFAULT_DUE_DAYS, ...(settings.default_due_days ?? {}) };
+  return { assets: assets.results, assets_total: total?.n ?? 0, runs: runs.results, engines, due_days, pending: pending ?? undefined };
 }
 
 /* ---------------- Vietnamese labels (shared by PDF + CSV) ---------------- */
@@ -321,7 +402,7 @@ export const VI = {
   sourceState: { never: 'Chưa từng gửi dữ liệu', fresh: 'Cập nhật', stale: 'Quá hạn cập nhật', error: 'Lỗi' } as Record<string, string>,
   environment: { production: 'Production', staging: 'Staging', development: 'Development', other: 'Khác' } as Record<string, string>,
   assetType: {
-    WEB: 'Web', API: 'API', MOBILE_APP: 'Ứng dụng di động', REPOSITORY: 'Kho mã nguồn', CONTAINER: 'Container', SERVER: 'Máy chủ',
+    WEB: 'Web', API: 'API', MOBILE_APP: 'Ứng dụng di động', REPOSITORY: 'Kho mã nguồn', CONTAINER: 'Container', SERVER: 'Máy chủ', DOMAIN: 'Tên miền', SUBDOMAIN: 'Tên miền con',
   } as Record<string, string>,
   kind: { EXECUTIVE: 'Báo cáo điều hành', TECHNICAL: 'Báo cáo kỹ thuật' } as Record<string, string>,
 };
@@ -337,6 +418,8 @@ export function filterSummary(d: ReportData): string {
     `Môi trường: ${d.filters.environment ? VI.environment[d.filters.environment] : 'Tất cả'}`,
     `Mức độ: ${d.filters.severity?.length ? d.filters.severity.map((s) => VI.severity[s]).join(', ') : 'Tất cả'}`,
   ];
+  if (d.filters.asset_id) parts.push(`Asset: ${d.filters.asset_id}`);
+  if (d.filters.run_id) parts.push(`Scan: ${d.filters.run_id}`);
   return parts.join(' · ');
 }
 
@@ -363,7 +446,7 @@ export function buildCsv(d: ReportData): Uint8Array {
     // Context block first (org, filters, export time, freshness, not-assessed scope), then a blank
     // row and the findings table, so the file stands on its own when forwarded.
     const ctx: unknown[][] = [
-      ['# Tổ chức', d.org.name],
+      ['# Doanh nghiệp', d.org.name],
       ['# Báo cáo', VI.kind[d.kind]],
       ['# Thời điểm xuất', d.exported_at],
       ['# Bộ lọc', filterSummary(d)],

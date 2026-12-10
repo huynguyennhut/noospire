@@ -1,4 +1,4 @@
-"""Metrics & Telemetry API endpoints for NOOSFORGE Security Intelligence.
+"""Metrics & Telemetry API endpoints for NOOSPIRE Security Intelligence.
 Provides aggregated KPIs, Empire module risk distributions, vulnerability lifecycle trends,
 and scanner performance for the Security Overview Dashboard.
 """

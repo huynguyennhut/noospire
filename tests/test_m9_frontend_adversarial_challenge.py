@@ -83,7 +83,7 @@ def test_shell_brand_logo_liquid_glass_frames_across_viewports():
     assert "sidebarCollapsed ? 'w-20' : 'w-64'" in content, "Desktop sidebar collapse width toggle missing"
 
     # Verify brand text identity
-    assert "NOOSFORGE" in content
+    assert "NOOSPIRE" in content
     assert "EMPIRE SOC" in content or "Empire Security SOC" in content
 
 

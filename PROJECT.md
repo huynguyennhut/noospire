@@ -1,7 +1,7 @@
-# Project: NOOSFORGE Security Intelligence — Enterprise Cybersecurity SaaS Platform
+# Project: NOOSPIRE Security Intelligence — Enterprise Cybersecurity SaaS Platform
 
 ## Architecture
-NOOSFORGE Security Intelligence is a production-grade, enterprise cybersecurity SaaS platform and command center for the Empire Education Platform (`https://empire.edu.vn/`).
+NOOSPIRE Security Intelligence is a production-grade, enterprise cybersecurity SaaS platform and command center for the Empire Education Platform (`https://empire.edu.vn/`).
 
 The architecture comprises:
 - **Checklist Catalog & Result Engine**: Versioned checklist catalog containing 39 check definitions across 6 categories (Web WEB-001..010, API API-001..011, Files & Learning Materials FILE-001..005, Auth AUTH-001..005, Public Infra INFRA-001..004, Dependencies & Containers DEP-001..005). Immutable 7-state results (`PASS`, `FAIL`, `NEEDS_REVIEW`, `NOT_APPLICABLE`, `BLOCKED`, `NOT_RUN`, `ERROR`) with strict state invariants (never convert unrun/blocked/error to PASS), bilingual Vietnamese/English metadata, and honest coverage metrics.
