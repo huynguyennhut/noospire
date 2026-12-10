@@ -25,18 +25,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const config = (f) => ts.parseConfigFileTextToJson(f, readFileSync(join(ROOT, f), 'utf8')).config;
 const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
 
+const vars = config('wrangler.jsonc').env.production.vars;
+const BASE = { dash: vars.DASH_URL, admin: vars.ADMIN_URL };
 function workerOptions(name, file, secrets) {
   const c = config(file);
   const dir = join(ROOT, '.wrangler/app', name);
   return {
-    name, modulesRoot: dir, compatibilityDate: c.compatibility_date, compatibilityFlags: c.compatibility_flags,
+    name, routes: [`${new URL(BASE[name]).host}/*`], modulesRoot: dir, compatibilityDate: c.compatibility_date, compatibilityFlags: c.compatibility_flags,
     modules: [{ type: 'ESModule', path: join(dir, 'index.js') }, ...readdirSync(dir).filter((f) => f.endsWith('.ttf')).map((f) => ({ type: 'Data', path: join(dir, f) }))],
     bindings: { ...c.env.production.vars, ...defined(secrets) },
     d1Databases: { DB: 'noospire' },
   };
 }
-const vars = config('wrangler.jsonc').env.production.vars;
-const BASE = { dash: vars.DASH_URL, admin: vars.ADMIN_URL };
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: '127.0.0.1', port: 0, cf: false, telemetry: { enabled: false }, resourcePersistencePath: DATA,
   workers: [
@@ -45,7 +45,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   ],
 }));
 await mf.ready;
-const apps = { dash: await mf.getWorker('dash'), admin: await mf.getWorker('admin') };
+const dash = await mf.getWorker('dash');
 const DB = await mf.getD1Database('DB', 'dash');
 const env = { ...vars, ...defined({ DATA_KEY: DASH_DATA_KEY, DATA_KEY_SHARED, TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL }), DB };
 log('database ok, organizations:', (await DB.prepare('SELECT COUNT(*) AS n FROM organizations').first()).n);
@@ -64,7 +64,10 @@ createServer(async (q, s) => {
     const headers = [];
     for (let i = 0; i < q.rawHeaders.length; i += 2) if (!DROP.has(q.rawHeaders[i].toLowerCase())) headers.push([q.rawHeaders[i], q.rawHeaders[i + 1]]);
     if (q.headers['x-noospire-ip']) headers.push(['cf-connecting-ip', String(q.headers['x-noospire-ip'])]);
-    const r = await apps[app].fetch(BASE[app] + q.url, { method: q.method, headers, body: size ? Buffer.concat(chunks) : undefined, redirect: 'manual' });
+    const url = new URL(BASE[app] + q.url);
+    if (!url.pathname.startsWith('/api/')) { s.writeHead(404).end(); return; }
+    // dispatchFetch, not getWorker().fetch: that one goes through Miniflare's own endpoint, which refuses browser requests (Origin).
+    const r = await mf.dispatchFetch(url, { method: q.method, headers, body: size ? Buffer.concat(chunks) : undefined, redirect: 'manual' });
     const out = {};
     for (const [k, v] of r.headers) if (!['transfer-encoding', 'content-length', 'content-encoding', 'connection', 'set-cookie'].includes(k)) out[k] = v;
     const cookies = r.headers.getSetCookie();
@@ -104,7 +107,7 @@ process.on('unhandledRejection', (e) => log('unhandled:', why(e)));
 
 if (!QUIET) {
   /* ---------------- cron, as on Cloudflare: every minute and every 15 minutes ---------------- */
-  const cron = (c, at) => track(apps.dash.scheduled({ scheduledTime: at, cron: c }).then((r) => { if (r.outcome !== 'ok') log('cron', c, r.outcome); }));
+  const cron = (c, at) => track(dash.scheduled({ scheduledTime: at, cron: c }).then((r) => { if (r.outcome !== 'ok') log('cron', c, r.outcome); }));
   const tick = () => {
     if (stopping) return;
     const at = new Date(); at.setSeconds(0, 0);
@@ -135,7 +138,7 @@ if (!QUIET) {
   };
   const handle = async (u, token) => {
     const t0 = Date.now();
-    const r = await apps.dash.fetch(BASE.dash + WEBHOOK_PATH, { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': await webhookSecretFor(token) }, body: JSON.stringify(u) });
+    const r = await dash.fetch(BASE.dash + WEBHOOK_PATH, { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': await webhookSecretFor(token) }, body: JSON.stringify(u) });
     await r.text();
     log(`update ${u.update_id} ${u.callback_query ? 'button' : 'message'} → ${r.status} in ${Date.now() - t0} ms`);
   };

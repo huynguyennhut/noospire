@@ -24,3 +24,5 @@ reserved addresses; port 8790 is published on 127.0.0.1 only.
 
 Stop the app container, load its database into D1 (the copy there stopped on 2026-12-10 at 12:50 UTC), then
 `npx wrangler deploy --env production` and the same with `-c wrangler.admin.jsonc`.
+
+**Cloudflare WARP phải tắt:** MTU 1300 của WARP nhỏ hơn gói WireGuard của Tailscale (~1360), Funnel sẽ treo ở bước TLS (dash báo `origin_offline`).

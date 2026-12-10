@@ -8,6 +8,7 @@ import { batchTiming } from './batch-timing';
 import { groupFindings, type Groupable } from './finding-catalog';
 import { infraState } from './telegram/status-card';
 import { liveView } from './live';
+import { METHOD_VERSION, orgPosture } from './posture';
 
 const OPEN = `(${OPEN_STATUSES.map((s) => `'${s}'`).join(',')})`;
 const DAY = 86400_000;
@@ -32,8 +33,12 @@ export async function overviewOps(env: Env, org: OrgContext, days: number, at = 
       .bind(org.orgId, ...pf.binds, since).all<{ day: string; severity: Severity; n: number }>(),
     db.prepare(`SELECT COUNT(*) AS n, AVG(julianday(f.updated_at) - julianday(f.created_at)) AS days FROM findings f WHERE f.org_id = ? AND ${pf.sql} AND f.status = 'RESOLVED' AND f.updated_at >= ?`)
       .bind(org.orgId, ...pf.binds, since).first<{ n: number; days: number | null }>(),
-    whole ? db.prepare('SELECT day, aggregate, coverage, method_version FROM posture_snapshots WHERE org_id = ? AND day >= ? ORDER BY day').bind(org.orgId, since)
-      .all<{ day: string; aggregate: number | null; coverage: number | null; method_version: string }>().then((x) => x.results) : [],
+    // Days scored by another method are not comparable, and today is the live score, the same one the index card shows.
+    whole ? db.prepare('SELECT day, aggregate, coverage, method_version FROM posture_snapshots WHERE org_id = ? AND day >= ? AND day < ? AND method_version = ? ORDER BY day').bind(org.orgId, since, today, METHOD_VERSION)
+      .all<{ day: string; aggregate: number | null; coverage: number | null; method_version: string }>().then(async (x) => {
+        const p = await orgPosture(db, org, at.toISOString());
+        return [...x.results, { day: today, aggregate: p.aggregate, coverage: p.coverage, method_version: METHOD_VERSION }];
+      }) : [],
     whole ? liveView(db, org.orgId, at) : [],
     db.prepare('SELECT url, source, title, summary, published_at FROM intel_news ORDER BY published_at DESC LIMIT 10').all<{ url: string; source: string; title: string; summary: string | null; published_at: string }>().then((x) => x.results),
     infraState(env),
