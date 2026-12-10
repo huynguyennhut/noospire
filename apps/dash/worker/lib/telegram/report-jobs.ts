@@ -16,6 +16,7 @@ import { audit } from '../audit';
 import { tgEdit, tgEditToDocument, tgSendDocument, esc } from './render';
 import type { TgCtx } from './types';
 import { errText } from './commands/api';
+import { groupFindings, type Groupable } from '../finding-catalog';
 
 export type ReportRequest = { kind: 'EXECUTIVE' | 'TECHNICAL'; filters: ReportFilters; format?: 'PDF' }
   | { kind: 'BUG'; finding_id: string; format: 'PDF' | 'MD' };
@@ -140,12 +141,15 @@ async function actor(env: Env, job: Job, req: ReportRequest) {
 }
 
 /** The result in two lines, so the chat shows what happened without opening the file. */
-async function reportCaption(env: Env, orgId: string, orgName: string, f: ReportFilters, lang: string): Promise<string> {
+export async function reportCaption(env: Env, orgId: string, orgName: string, f: ReportFilters, lang: string): Promise<string> {
   const t = (vi: string, en: string) => (lang === 'en' ? en : vi);
-  const where = f.run_id ? 'AND (last_scan_run_id = ?)' : f.asset_id ? 'AND asset_id = ?' : '';
-  const rows = (await env.DB.prepare(`SELECT severity, COUNT(*) AS n FROM findings WHERE org_id = ? AND status IN ('NEW','CONFIRMED','IN_PROGRESS','PENDING_VERIFICATION','REOPENED') ${where} GROUP BY severity`)
-    .bind(orgId, ...(f.run_id ? [f.run_id] : f.asset_id ? [f.asset_id] : [])).all<{ severity: string; n: number }>()).results;
-  const by = Object.fromEntries(rows.map((r) => [r.severity, r.n])) as Record<string, number>;
+  // Counted like the PDF (grouped issues, NoosPire rating): the chat and the file must never disagree.
+  const where = f.run_id ? 'AND f.last_scan_run_id = ?' : f.asset_id ? 'AND f.asset_id = ?' : '';
+  const rows = (await env.DB.prepare(`SELECT f.title, f.severity, f.status, f.rule_id, f.cvss, f.location, a.name AS asset_name, a.identifier AS asset_identifier
+      FROM findings f JOIN assets a ON a.id = f.asset_id WHERE f.org_id = ? ${where}`)
+    .bind(orgId, ...(f.run_id ? [f.run_id] : f.asset_id ? [f.asset_id] : [])).all<Groupable>()).results;
+  const by: Record<string, number> = {};
+  for (const g of groupFindings(rows)) by[g.severity] = (by[g.severity] ?? 0) + 1;
   const host = f.run_id ? (await env.DB.prepare('SELECT a.name FROM scan_runs r JOIN assets a ON a.id = r.asset_id WHERE r.id = ? AND r.org_id = ?').bind(f.run_id, orgId).first<{ name: string }>())?.name
     : f.asset_id ? (await env.DB.prepare('SELECT name FROM assets WHERE id = ? AND org_id = ?').bind(f.asset_id, orgId).first<{ name: string }>())?.name : null;
   return `✅ <b>${esc(t('Báo cáo bảo mật', 'Security report'))}</b> · ${esc(host ?? orgName)}\n🔴 ${by.CRITICAL ?? 0}  🟠 ${by.HIGH ?? 0}  🟡 ${by.MEDIUM ?? 0}  🟢 ${by.LOW ?? 0}  ⚪ ${by.INFO ?? 0}`;

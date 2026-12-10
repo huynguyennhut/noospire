@@ -59,7 +59,7 @@ const RULE: Record<string, string> = {
   clickjacking: 'clickjack', 'ZAP-10020': 'clickjack', 'ZAP-10202': 'csrf', csp_missing: 'csp', 'ZAP-10038': 'csp', 'ZAP-10055': 'csp_weak', csp_unsafe_inline: 'csp_weak',
   hsts_missing: 'hsts', 'ZAP-10035': 'hsts', xcto_missing: 'xcto', 'ZAP-10021': 'xcto', 'NUCLEI-ds-store-file': 'ds_store',
   spf_missing: 'spf', dmarc_missing: 'dmarc', dmarc_p_none: 'dmarc_none', banner_disclosure: 'banner', 'ZAP-10037': 'banner', 'ZAP-10036': 'banner',
-  'ZAP-10096': 'timestamp', 'ZAP-10027': 'comments', 'ZAP-10024': 'url_info', 'ZAP-10015': 'cache', 'ZAP-10049': 'cache', 'NUCLEI-missing-sri': 'sri', 'ZAP-10031': 'xss_hint',
+  'ZAP-10096': 'timestamp', 'ZAP-10027': 'comments', 'ZAP-10024': 'url_info', 'ZAP-10015': 'cache', 'ZAP-10049': 'cache', 'NUCLEI-missing-sri': 'sri', 'ZAP-90003': 'sri', 'ZAP-90004': 'isolation', 'ZAP-10063': 'permissions', 'ZAP-10031': 'xss_hint',
   referrer_policy_missing: 'referrer', permissions_policy_missing: 'permissions', caa_missing: 'caa', dnssec_unsigned: 'dnssec',
   'ZAP-10116': 'scanner', 'ZAP-10109': 'tech', 'ZAP-10111': 'tech',
 };
@@ -71,7 +71,7 @@ const DUPLICATE_HEADER = /^NUCLEI-http-missing-security-headers:(.+)$/;
 export function issueOf(ruleId: string | null | undefined): Issue | null {
   if (!ruleId) return null;
   const h = DUPLICATE_HEADER.exec(ruleId);
-  const key = h ? NUCLEI_HEADER[h[1]] ?? 'isolation' : RULE[ruleId] ?? (/^NUCLEI-(tech-detect|waf-detect)\b/.test(ruleId) ? 'tech' : null);
+  const key = h ? NUCLEI_HEADER[h[1]] ?? 'isolation' : RULE[ruleId] ?? (/^NUCLEI-(tech-detect|waf-detect|aws-detect|aws-bucket-service|s3-detect)\b/.test(ruleId) ? 'tech' : /^NUCLEI-weak-csp-detect\b/.test(ruleId) ? 'csp_weak' : null);
   return key ? BY.get(key) ?? null : null;
 }
 /** Score and severity for a known rule (no vector = informational); null = keep what the engine said. */

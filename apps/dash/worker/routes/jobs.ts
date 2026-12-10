@@ -134,7 +134,7 @@ async function runDeletes(db: D1Database, stmts: D1PreparedStatement[]): Promise
 export const JOB_NAME = 'scheduled';
 export const ENGINE_CRON = '* * * * *';
 /** PDF reports need more CPU than a Worker may use (exceededCpu, 2026-12-10): a live bot host makes them instead. */
-const reportsTick = async (env: Env) => (env.APP_ENV === 'production' && (await hostSeen(env)) > Date.now() - HOST_STALE_MS ? 'bot_host' as const : processReportJobs(env));
+export const reportsTick = async (env: Env) => (env.APP_ENV === 'production' && (await hostSeen(env)) > Date.now() - HOST_STALE_MS ? 'bot_host' as const : processReportJobs(env));
 export async function runScheduled(env: Env, when: Date, cron?: string): Promise<Record<string, unknown>> {
   // Additive (orchestrator): the every-minute trigger only drives Worker scan jobs (no job_runs heartbeat row).
   if (cron === ENGINE_CRON) {

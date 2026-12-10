@@ -1,6 +1,6 @@
 import { pumpBatches } from '../lib/automation';
 import { pollScanWatches } from '../lib/telegram/commands/scan';
-import { processReportJobs } from '../lib/telegram/report-jobs';
+import { reportsTick } from './jobs';
 import { redact } from '../lib/redact';
 // OWNER: orchestrator. Self-hosted runner API (`/api/runner/v1/*`), no session/CSRF.
 // Auth: `Authorization: Bearer nrn_<8>_<40>` (sha256 stored in runners.token_hash; shown once at creation).
@@ -160,7 +160,7 @@ r.post('/jobs/:id/complete', async (c) => {
   const runner = c.get('runner');
   const out = await completeJob(c.env, j, runner.id, b as unknown as EngineResult, `runner:${runner.token_prefix}`);
   if (!out) throw new HttpError(409, 'job_not_leased', 'Lease no longer held');
-  const update = pumpBatches(c.env).then(() => pollScanWatches(c.env, 25, j.run_id)).then(() => processReportJobs(c.env)).catch(() => undefined);
+  const update = pumpBatches(c.env).then(() => pollScanWatches(c.env, 25, j.run_id)).then(() => reportsTick(c.env)).catch(() => undefined);
   try { c.executionCtx.waitUntil(update); } catch { await update; }
   return c.json({ job: { id: j.id, status: out.job_status }, run: { id: j.run_id, status: out.run_status }, counts: out.counts ?? null,
     verified_fixed: out.verified_fixed ?? 0, still_present: out.still_present ?? 0 });
