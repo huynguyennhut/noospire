@@ -354,7 +354,7 @@ async function gatherPentest(db: D1Database, org: OrgContext, f: ReportFilters, 
     db.prepare(`SELECT r.id, a.name AS asset_name, r.profile_id, r.status, r.trigger, r.created_at, r.finished_at, r.summary,
                        (SELECT group_concat(DISTINCT j.engine_id) FROM scan_jobs j WHERE j.run_id = r.id) AS engines
                   FROM scan_runs r JOIN assets a ON a.id = r.asset_id
-                 WHERE ${as.sql} ${f.run_id ? 'AND r.id = ?' : ''} AND r.created_at >= ? AND r.created_at <= ? ORDER BY r.created_at DESC LIMIT 150`)
+                 WHERE ${as.sql} ${f.run_id ? 'AND r.id = ?' : ''} AND r.created_at >= ? AND r.created_at <= ? ORDER BY r.created_at DESC LIMIT 1000`)
       .bind(...as.binds, ...(f.run_id ? [f.run_id] : []), period.from, period.to).all<PentestRun>(),
     db.prepare('SELECT settings FROM organizations WHERE id = ?').bind(org.orgId).first<{ settings: string | null }>(),
     db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(a.tags LIKE '%"dead-dns"%'), 0) AS dead FROM assets a WHERE ${as.sql} AND a.scope_status = 'PENDING_APPROVAL'`).bind(...as.binds).first<{ total: number; dead: number }>(),

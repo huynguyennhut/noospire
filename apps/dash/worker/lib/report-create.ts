@@ -8,7 +8,7 @@ import { gatherReportData, buildCsv, type ReportFilters, type ReportKind } from 
 import { buildPdf } from './pdf';
 import { putReport, deleteReports } from './report-store';
 import { enforceQuota, utcDayStart } from './quotas';
-const MAX_PDF_FINDINGS = 300;
+const MAX_PDF_FINDINGS = 1500;
 const CONTENT_TYPE = { PDF: 'application/pdf', CSV: 'text/csv; charset=utf-8' } as const;
 const EXT = { PDF: 'pdf', CSV: 'csv' } as const;
 type StoredFilters = ReportFilters & { scope_project_ids: string[] | null };

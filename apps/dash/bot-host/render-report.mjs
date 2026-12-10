@@ -9,7 +9,7 @@ import { buildPdf, gatherReportData, memberContext } from '../.wrangler/bot-host
 const [org, user, out] = process.argv.slice(2);
 const proxy = await getPlatformProxy({ configPath: join(dirname(fileURLToPath(import.meta.url)), 'wrangler.jsonc'), persist: false });
 const mc = await memberContext(proxy.env.DB, user, org);
-const data = await gatherReportData(proxy.env.DB, mc.org, 'TECHNICAL', {}, { nowIso: new Date().toISOString(), maxFindings: 300 });
+const data = await gatherReportData(proxy.env.DB, mc.org, 'TECHNICAL', {}, { nowIso: new Date().toISOString(), maxFindings: 1500 });
 writeFileSync(out, await buildPdf(data));
 console.log(out);
 await proxy.dispose();

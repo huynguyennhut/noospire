@@ -508,8 +508,9 @@ export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
 
   // ---- 1. Executive summary
   L.heading('1. Tóm tắt điều hành');
-  const runsDone = pt.runs.filter((r) => ['SUCCEEDED', 'PARTIAL'].includes(r.status)).length;
-  L.paragraph(`Trong kỳ ${fmtDay(d.period.from)} – ${fmtDay(d.period.to)}, NoosPire đã thực hiện ${pt.runs.length} lần quét (${runsDone} hoàn tất) trên `
+  const runsDone = pt.runs.filter((r) => r.status === 'SUCCEEDED').length;
+  const runsPartial = pt.runs.filter((r) => r.status === 'PARTIAL').length;
+  L.paragraph(`Trong kỳ ${fmtDay(d.period.from)} – ${fmtDay(d.period.to)}, NoosPire đã thực hiện ${pt.runs.length} lần quét (${runsDone} hoàn tất${runsPartial ? `, ${runsPartial} chỉ hoàn tất một phần` : ''}) trên `
     + `${pt.assets_total} tài sản thuộc phạm vi của ${d.org.name}. Đánh giá được thực hiện từ bên ngoài, không xác thực, không phá huỷ, chỉ trên tài sản đã xác minh quyền sở hữu.`);
   L.gap(3);
   L.paragraph(`Kết quả: ${open.length} vấn đề đang mở: ${SEVS.map((s) => `${sevCount(s)} ${VI.severity[s].toLowerCase()}`).join(', ')}. `
@@ -665,6 +666,13 @@ export async function buildTechnicalPdf(d: ReportData): Promise<Uint8Array> {
     'Kết quả phản ánh trạng thái tại thời điểm quét; cấu hình có thể thay đổi sau đó.',
     'Không phát hiện vấn đề trên một tài sản KHÔNG có nghĩa tài sản đó an toàn tuyệt đối.',
     pt.engines.some((e) => e.execution === 'RUNNER') ? null : 'Trong kỳ không có engine runner (ZAP/Nuclei/TLS chuyên sâu) chạy; độ bao phủ ứng dụng web ở mức cấu hình.',
+    (() => {
+      // Latest deep run per host that did not finish: named here, so a gap never reads as a pass.
+      const last = new Map<string, string>();
+      for (const r of pt.runs) if (r.profile_id !== 'QUICK' && !last.has(r.asset_name)) last.set(r.asset_name, r.status);
+      const gaps = [...last].filter(([, st]) => st !== 'SUCCEEDED').map(([h]) => h);
+      return gaps.length ? `Lần quét sâu gần nhất chưa kiểm tra đủ (không kết nối được hoặc không có địa chỉ): ${gaps.join(', ')}. Đây là phần CHƯA đánh giá, không phải kết quả đạt.` : null;
+    })(),
   ].filter(Boolean).forEach((x) => L.paragraph(`• ${x}`, { size: 9 }));
   notAssessedSection(L, d);
 
