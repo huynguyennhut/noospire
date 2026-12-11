@@ -2,7 +2,7 @@
 
 Conforms to OSV Schema v1.6.0, supporting single vulnerability retrieval,
 package querying, batch package lookup (querybatch), and offline seed fixtures.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ class OSVClient:
         url = f"{self.BASE_URL}/vulns/{vuln_id}"
         headers = {
             "Accept": "application/json",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
 
         try:
@@ -122,7 +122,7 @@ class OSVClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
 
         try:

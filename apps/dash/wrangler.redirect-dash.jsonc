@@ -1,0 +1,12 @@
+// Old address https://noospire-dash.noosguard.workers.dev, redirected to https://dash.noospire.workers.dev.
+// account_id pins the NoosGuard account. Never name this Worker "dash" or "admin": that overwrites NoosGuard.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "noospire-dash",
+  "account_id": "e690ba080719b5b1106a4bce49518fc7",
+  "main": "app-host/redirect.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "triggers": { "crons": [] },
+  "vars": { "TARGET": "https://dash.noospire.workers.dev" }
+}

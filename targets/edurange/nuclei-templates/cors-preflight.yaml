@@ -1,0 +1,15 @@
+id: edurange-cors-preflight-reflect
+info:
+  name: CORS preflight reflects arbitrary origin
+  author: noospire
+  severity: medium
+  tags: misconfig,cors
+http:
+  - method: OPTIONS
+    path: ["{{BaseURL}}/api/users/1"]
+    headers:
+      Origin: "https://evil.example"
+      Access-Control-Request-Method: "GET"
+    matchers:
+      - type: dsl
+        dsl: ["contains(tolower(all_headers), 'access-control-allow-origin: https://evil.example')"]

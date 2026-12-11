@@ -6,7 +6,11 @@ import { z } from 'zod';
 import { HttpError, notFound, parseWith, readJsonBody } from '../../lib/errors';
 import { DEFAULT_LIMITS, OPEN_STATUSES, type OrgLimits, type OrgStatus } from '../../lib/types';
 import { now, pageParams, parseJson } from '../../lib/util';
-import { platformAuditStmt, requireStepUp, requireSuperadmin, type AdminEnv, type PlatformAction } from '../lib';
+import { platformAuditStmt, requireStepUp, requireSuperadmin, type AdminEnv, type AdminUser, type PlatformAction } from '../lib';
+import { auditStmt } from '../../lib/audit';
+import { assertPublicHostname } from '../../lib/net';
+import { ATTESTATION_MAX_DAYS, HOSTFUL_TYPES, assetHostname, recomputeOrgStmts, runStmts } from '../../lib/ownership';
+import { addDays, id as newId, randomToken } from '../../lib/util';
 
 const r = new Hono<AdminEnv>();
 const OPEN_IN = OPEN_STATUSES.map((s) => `'${s}'`).join(',');
@@ -142,6 +146,7 @@ const LimitsSchema = z.object({
   max_import_mb: posInt(50),
   max_reports_per_day: posInt(10_000),
   max_scans_per_day: posInt(1_000),
+  ai_tokens_per_month: posInt(100_000_000), // AI (S6)
 }).partial().strict();
 const PlanBody = z.object({
   plan: z.enum(PLANS),
@@ -171,6 +176,106 @@ r.patch('/:id/plan', async (c) => {
   }
   await db.batch(stmts);
   return c.json({ id: orgId, plan: body.plan, limits: { ...DEFAULT_LIMITS, ...nextStored } });
+});
+
+/* ---------------- Unmasked evidence ----------------
+   Lets the organization's owners and administrators export reports with passwords, tokens and cookies readable, and lets
+   scans keep them (encrypted). Off by default; turning it off also blocks downloads of reports made this way. */
+const UnmaskBody = z.object({ enabled: z.boolean(), reason: z.string().trim().max(1000).optional() }).strict();
+r.patch('/:id/evidence-unmasked', async (c) => {
+  requireSuperadmin(c); requireStepUp(c);
+  const admin = c.get('admin');
+  const body = parseWith(UnmaskBody, await readJsonBody(c.req, 4 * 1024));
+  const orgId = c.req.param('id');
+  const db = c.env.DB;
+  const upd = await db.prepare(`UPDATE organizations SET limits = json_set(COALESCE(NULLIF(limits, ''), '{}'), '$.evidence_unmasked', json(?)) WHERE id = ?`)
+    .bind(body.enabled ? 'true' : 'false', orgId).run();
+  if (!upd.meta.changes) throw notFound();
+  const meta = { evidence_unmasked: body.enabled, reason: body.reason || null };
+  await db.batch([
+    platformAuditStmt(db, { admin, action: 'org.limits_set', orgId, objectType: 'org', objectId: orgId, meta }),
+    auditStmt(db, { orgId, actor: `platform:${admin.id}`, actorLabel: 'NoosPire platform admin', action: 'org.update', objectType: 'org', objectId: orgId, meta }),
+  ]);
+  return c.json({ id: orgId, evidence_unmasked: body.enabled });
+});
+
+/* ---------------- Ownership attestation (written authorization) ----------------
+   For an org whose owner authorized assessment in writing/meeting but cannot publish a DNS/HTTP proof.
+   SUPERADMIN + step-up; reference + reason required; audited in the platform AND the tenant audit log;
+   expires (≤ 365 d). A DOMAIN attestation covers the domain and its subdomains, like a DNS TXT proof.
+   Discovered hosts still need tenant scope approval; this never widens scope by itself. */
+const Attest = z.object({
+  asset_id: z.string().min(1).max(64),
+  reference: z.string().trim().min(3).max(300),
+  reason: z.string().trim().min(5).max(1000),
+  valid_days: z.number().int().min(1).max(ATTESTATION_MAX_DAYS).default(180),
+}).strict();
+
+r.get('/:id/ownership', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT v.id, v.asset_id, v.hostname, v.method, v.status, v.verified_at, v.expires_at, v.attestation_ref, v.attested_by, v.created_at,
+            a.type AS asset_type, a.identifier AS asset_identifier
+       FROM ownership_verifications v JOIN assets a ON a.id = v.asset_id AND a.org_id = v.org_id
+      WHERE v.org_id = ? ORDER BY v.created_at DESC LIMIT 200`).bind(c.req.param('id')).all();
+  return c.json({ items: results });
+});
+
+/** Records an ADMIN_ATTESTATION for one asset (shared by the direct endpoint and manual-request approval, 0017). */
+export async function attestAsset(db: D1Database, admin: AdminUser, orgId: string, body: { asset_id: string; reference: string; reason: string; valid_days: number }) {  const org = await db.prepare('SELECT id, status FROM organizations WHERE id = ?').bind(orgId).first<{ id: string; status: string }>();
+  if (!org) throw notFound();
+  if (org.status !== 'ACTIVE') throw new HttpError(409, 'org_not_active', 'Only ACTIVE organizations can receive an attestation');
+  const a = await db.prepare('SELECT id, type, identifier, archived_at FROM assets WHERE id = ? AND org_id = ?').bind(body.asset_id, orgId)
+    .first<{ id: string; type: string; identifier: string; archived_at: string | null }>();
+  if (!a || a.archived_at) throw notFound();
+  if (!HOSTFUL_TYPES.has(a.type)) throw new HttpError(422, 'unsupported_asset_type', 'Attest a DOMAIN, SUBDOMAIN, WEB or API asset');
+  let host: string;
+  try { host = assertPublicHostname(assetHostname(a.type, a.identifier) ?? ''); }
+  catch { throw new HttpError(422, 'unverifiable_host', 'The asset identifier is not a public hostname'); }
+  const t = now();
+  const vid = newId('own');
+  const expires = addDays(t, body.valid_days);
+  await db.batch([
+    db.prepare(`UPDATE ownership_verifications SET status = 'REVOKED', last_error = 'superseded_by_attestation'
+                 WHERE org_id = ? AND asset_id = ? AND method = 'ADMIN_ATTESTATION' AND status = 'VERIFIED'`).bind(orgId, a.id),
+    db.prepare(`INSERT INTO ownership_verifications (id, org_id, asset_id, hostname, method, token, status, attempts, verified_at, created_at,
+                  attestation_ref, attestation_reason, attested_by, expires_at)
+                VALUES (?,?,?,?, 'ADMIN_ATTESTATION', ?, 'VERIFIED', 0, ?, ?, ?, ?, ?, ?)`)
+      .bind(vid, orgId, a.id, host, randomToken(16), t, t, body.reference, body.reason, admin.id, expires),
+    platformAuditStmt(db, { admin, action: 'org.ownership_attest', objectType: 'org', objectId: orgId,
+      meta: { ownership_id: vid, asset_id: a.id, hostname: host, reference: body.reference, reason: body.reason, expires_at: expires } }),
+    auditStmt(db, { orgId, actor: `platform:${admin.id}`, actorLabel: 'NoosPire platform admin', action: 'ownership.verified', objectType: 'asset', objectId: a.id,
+      meta: { ownership_id: vid, hostname: host, method: 'ADMIN_ATTESTATION', reference: body.reference, expires_at: expires } }),
+  ]);
+  const { stmts, changed } = await recomputeOrgStmts(db, orgId);
+  await runStmts(db, stmts);
+  return { id: vid, hostname: host, method: 'ADMIN_ATTESTATION' as const, status: 'VERIFIED' as const, expires_at: expires,
+    covers: a.type === 'DOMAIN' ? 'DOMAIN_AND_SUBDOMAINS' : 'EXACT_HOST', assets_changed: changed.length };
+}
+
+r.post('/:id/ownership-attestations', async (c) => {
+  requireSuperadmin(c); requireStepUp(c);
+  const body = parseWith(Attest, await readJsonBody(c.req));
+  return c.json(await attestAsset(c.env.DB, c.get('admin'), c.req.param('id'), body), 201);
+});
+
+r.post('/:id/ownership-attestations/:vid/revoke', async (c) => {
+  requireSuperadmin(c); requireStepUp(c);
+  const admin = c.get('admin');
+  const db = c.env.DB;
+  const orgId = c.req.param('id');
+  const v = await db.prepare(`SELECT id, asset_id, hostname, status FROM ownership_verifications WHERE id = ? AND org_id = ? AND method = 'ADMIN_ATTESTATION'`)
+    .bind(c.req.param('vid'), orgId).first<{ id: string; asset_id: string; hostname: string; status: string }>();
+  if (!v) throw notFound();
+  if (v.status !== 'VERIFIED') throw new HttpError(409, 'not_active', 'Attestation is not active');
+  await db.batch([
+    db.prepare(`UPDATE ownership_verifications SET status = 'REVOKED', last_error = 'revoked_by_admin' WHERE id = ? AND org_id = ?`).bind(v.id, orgId),
+    platformAuditStmt(db, { admin, action: 'org.ownership_attest_revoke', objectType: 'org', objectId: orgId, meta: { ownership_id: v.id, hostname: v.hostname } }),
+    auditStmt(db, { orgId, actor: `platform:${admin.id}`, actorLabel: 'NoosPire platform admin', action: 'ownership.revoke', objectType: 'ownership', objectId: v.id,
+      meta: { hostname: v.hostname, method: 'ADMIN_ATTESTATION' } }),
+  ]);
+  const { stmts } = await recomputeOrgStmts(db, orgId);
+  await runStmts(db, stmts);
+  return c.json({ id: v.id, status: 'REVOKED' });
 });
 
 export default r;

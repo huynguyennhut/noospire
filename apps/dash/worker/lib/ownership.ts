@@ -22,11 +22,15 @@ import {
 import { auditStmt } from './audit';
 import { HttpError } from './errors';
 import { addDays, id as newId, now } from './util';
+import { emitEventStmt } from './events'; // S5
 
 export const ALL_ASSET_TYPES = ['WEB', 'API', 'MOBILE_APP', 'REPOSITORY', 'CONTAINER', 'SERVER',
   'DOMAIN', 'SUBDOMAIN', 'IP_ADDRESS', 'CERTIFICATE'] as const;
-export type OwnershipMethod = 'DNS_TXT' | 'HTTP_FILE' | 'HTML_META';
-export const OWNERSHIP_METHODS: OwnershipMethod[] = ['DNS_TXT', 'HTTP_FILE', 'HTML_META'];
+export type OwnershipMethod = 'DNS_TXT' | 'HTTP_FILE' | 'HTML_META' | 'ADMIN_ATTESTATION';
+/** Recorded by a platform SUPERADMIN from a written/meeting authorization; never offered to tenants. */
+export const ATTESTATION: OwnershipMethod = 'ADMIN_ATTESTATION';
+export const ATTESTATION_MAX_DAYS = 365;
+export const OWNERSHIP_METHODS: OwnershipMethod[] = ['DNS_TXT', 'HTTP_FILE', 'HTML_META']; // tenant-selectable
 export const CHALLENGE_LABEL = '_noospire-challenge';
 export const RECHECK_DAYS = 7;
 export const CHECKS_PER_HOUR = 10;
@@ -265,7 +269,7 @@ export async function recomputeOrgStmts(db: D1Database, orgId: string): Promise<
     return !!a && !a.archived_at && assetHostname(a.type, a.identifier) === p.hostname;
   };
   const verified = proofs.filter((p) => p.status === 'VERIFIED' && live(p));
-  const zones = verified.filter((p) => p.method === 'DNS_TXT' && byId.get(p.asset_id)!.type === 'DOMAIN');
+  const zones = verified.filter((p) => (p.method === 'DNS_TXT' || p.method === ATTESTATION) && byId.get(p.asset_id)!.type === 'DOMAIN');
   const exact = verified.filter((p) => byId.get(p.asset_id)!.type !== 'DOMAIN');
   const stmts: D1PreparedStatement[] = [];
   const changed: string[] = [];
@@ -326,13 +330,28 @@ async function notifyLapsed(db: D1Database, orgId: string, hostname: string, rea
     + 'Các đợt kiểm tra bảo mật cho tài sản này đã tạm dừng cho tới khi bạn xác minh lại.\n\n'
     + `The periodic re-check no longer finds the ownership proof for ${hostname} (${reason}). `
     + 'Assessments for these assets are paused until you verify again.';
-  return results.map((r) => db.prepare(`INSERT INTO mail_outbox (id, to_email, template, subject, body_text, status, created_at)
-                                         VALUES (?,?,?,?,?, 'QUEUED', ?)`).bind(newId('mail'), r.email, 'ownership_lapsed', subject, body, t));
+  return [...results.map((r) => db.prepare(`INSERT INTO mail_outbox (id, to_email, template, subject, body_text, status, created_at)
+                                         VALUES (?,?,?,?,?, 'QUEUED', ?)`).bind(newId('mail'), r.email, 'ownership_lapsed', subject, body, t)),
+    // S5: also on the event bus (notification channels + in-app center).
+    emitEventStmt(db, { orgId, kind: 'ownership.lapsed', severity: 'HIGH', title: `Xác minh quyền sở hữu ${hostname} đã hết hiệu lực (${reason})`, body, data: { title_en: `Ownership of ${hostname} lapsed (${reason})`, hostname, reason }, dedupeKey: `ownership.lapsed:${hostname}` })];
 }
 
 export async function recheckOwnership(env: Pick<Env, 'DB'>, at = new Date()): Promise<{ checked: number; ok: number; lapsed: number }> {
   const db = env.DB;
   const nowIso = at.toISOString();
+  // Attestations are not re-checked over the network; they simply expire.
+  const { results: exp } = await db.prepare(`SELECT id, org_id, hostname FROM ownership_verifications
+      WHERE method = 'ADMIN_ATTESTATION' AND status = 'VERIFIED' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 50`)
+    .bind(nowIso).all<{ id: string; org_id: string; hostname: string }>();
+  for (const e of exp) {
+    await db.batch([
+      db.prepare(`UPDATE ownership_verifications SET status = 'EXPIRED', last_error = 'attestation_expired' WHERE id = ? AND org_id = ?`).bind(e.id, e.org_id),
+      auditStmt(db, { orgId: e.org_id, actor: 'system', actorLabel: 'ownership-recheck', action: 'ownership.lapsed', objectType: 'ownership', objectId: e.id,
+        meta: { hostname: e.hostname, method: 'ADMIN_ATTESTATION', reason: 'attestation_expired' } }),
+      ...(await notifyLapsed(db, e.org_id, e.hostname, 'attestation_expired')),
+    ]);
+  }
+  for (const o of new Set(exp.map((e) => e.org_id))) await recomputeOrg(db, o);
   const { results } = await db.prepare(
     `SELECT id, org_id, asset_id, hostname, method, token FROM ownership_verifications
       WHERE status = 'VERIFIED' AND recheck_due_at IS NOT NULL AND recheck_due_at <= ? ORDER BY recheck_due_at LIMIT ${RECHECK_BATCH}`,

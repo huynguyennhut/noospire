@@ -4,7 +4,7 @@ Implements the Sentinel Risk Score (SRS) formula:
 SRS = round(T_contextual * F_verif * 100.0, 1)
 incorporating CVSS v3.1, FIRST EPSS probability, CISA KEV exploitation status (threat floor >= 0.75),
 asset business criticality, network exposure, and verification confidence.
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

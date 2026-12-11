@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AiDock } from './AiDock';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Icon, type IconName } from './icons';
 import { Button, Empty, ErrorState, Notice, Skeleton } from './ui';
@@ -7,6 +8,9 @@ import { OrgProvider, useOrg, useOrgState, useSession } from '../lib/session';
 import type { Action } from '../lib/types';
 import { LifecycleScreen } from '../pages/Lifecycle';
 import { UnverifiedBanner } from '../pages/Identity';
+import { NotificationBell } from '../pages/Notifications'; // S5
+import { UiModeProvider } from '../pages/Intel'; // intel agent (S4)
+import { openAdminPlane } from '../pages/Sso'; // unified sign-in
 
 export function useTheme(): [string, () => void] {
   const [theme, setTheme] = useState<string>(() => document.documentElement.getAttribute('data-theme') ?? 'dark');
@@ -58,6 +62,11 @@ const NAV: { path: string; key: TKey; icon: IconName; perm: Action }[] = [
   { path: 'findings', key: 'nav.findings', icon: 'findings', perm: 'finding.read' },
   { path: 'sources', key: 'nav.sources', icon: 'sources', perm: 'source.read' },
   { path: 'scans', key: 'nav.scans', icon: 'shield', perm: 'scan.read' as Action }, // orchestrator
+  { path: 'monitoring', key: 'nav.monitoring', icon: 'clock', perm: 'scan.read' as Action }, // S5
+  { path: 'notifications', key: 'nav.notifications', icon: 'bell', perm: 'finding.read' }, // S5
+  { path: 'ai', key: 'nav.ai', icon: 'search', perm: 'finding.read' }, // AI (S6)
+  { path: 'intel', key: 'nav.intel', icon: 'shield', perm: 'intel.read' as Action }, // intel (S4)
+  { path: 'tasks', key: 'nav.tasks', icon: 'check', perm: 'task.read' as Action }, // remediation (S4)
   { path: 'reports', key: 'nav.reports', icon: 'reports', perm: 'report.read' },
   { path: 'audit', key: 'nav.audit', icon: 'audit', perm: 'audit.read' },
   { path: 'settings', key: 'nav.settings', icon: 'settings', perm: 'org.read' },
@@ -94,6 +103,11 @@ function UserMenu() {
           <button type="button" role="menuitem" onClick={() => { setOpen(false); navigate('/account/security'); }}>
             <Icon name="key" />{t('id.sec.menu')}
           </button>
+          {me.platform_admin ? (
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); void openAdminPlane(); }}>
+              <Icon name="shield" />{t('sso.toAdmin')}
+            </button>
+          ) : null}
           <button type="button" role="menuitem" onClick={async () => { await logout(); navigate('/login', { replace: true }); }}>
             <Icon name="logout" />{t('top.logout')}
           </button>
@@ -163,6 +177,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         </select>
       </div>
       <div className="topbar-right">
+        <NotificationBell />
         <ThemeLangControls />
         <UserMenu />
       </div>
@@ -217,9 +232,10 @@ export function OrgLayout() {
           <main id="main" className="content" tabIndex={-1}>
             <UnverifiedBanner />
             {state.value.status === 'SUSPENDED' ? <SuspendedBanner reason={state.value.me.status_reason ?? null} /> : null}
-            <Outlet />
+            <UiModeProvider><Outlet /></UiModeProvider>
           </main>
         </div>
+        <AiDock />
       </div>
     </OrgProvider>
   );

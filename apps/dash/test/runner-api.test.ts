@@ -4,7 +4,12 @@
 // No runner process runs here: the test plays the runner over HTTP with synthetic results.
 // LOCAL SYNTHETIC TEST — not Empire assessment evidence.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { runCron, seedOrg, uid, type Fixture, type Session } from './helpers';
+import { env } from 'cloudflare:test';
+import { api, login, raw, runCron, seedOrg, uid, type Fixture, type Session } from './helpers';
+import { memberContext } from '../worker/lib/telegram/link';
+import { gatherReportData } from '../worker/lib/report-data';
+import { decryptString } from '../worker/lib/crypto';
+import { evidenceData } from '../worker/lib/engine-ingest';
 import { adminApi, adminLogin, createPlatformAdmin, platformAuditRows } from './helpers-admin';
 import { FakeNet } from './helpers-net';
 import { E, sha, engineFinding, expectErr, manifest, okr, runnerApi, seedAsset, seedVerified, tapi, tlogin, unwrap } from './helpers-platform';
@@ -137,8 +142,8 @@ describe('Acceptance 8 — leasing and completion', () => {
     // drain until r1 holds A's zap job and r2 holds B's (queue is shared across orgs)
     const held1 = await lease(r1.token, ['zap_baseline'], 4);
     const held2 = await lease(r2.token, ['zap_baseline'], 4);
-    const all = [...held1.map((j) => ({ j, t: r1.token })), ...held2.map((j) => ({ j, t: r2.token }))];
-    const rows = await Promise.all(all.map(async (x) => ({ ...x, row: await jobRow(x.j.id) })));
+    const all0 = [...held1.map((j) => ({ j, t: r1.token })), ...held2.map((j) => ({ j, t: r2.token }))];
+    const rows = await Promise.all(all0.map(async (x) => ({ ...x, row: await jobRow(x.j.id) })));
     const aJob = rows.find((x) => x.row?.run_id === runA)!;
     const bJob = rows.find((x) => x.row?.org_id === B.fx.orgId)!;
     expect(aJob && bJob, 'both orgs have a leased zap job').toBeTruthy();
@@ -154,12 +159,14 @@ describe('Acceptance 8 — leasing and completion', () => {
       findings: [
         engineFinding('zap-10038', { org_id: B.fx.orgId, asset_id: B.web, evidence: [{ kind: 'HEADER', data: { header: 'authorization', observed: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxYTMifQ.c2lnbmF0dXJl' } }] }),
         engineFinding('zap-10020', { evidence: [{ kind: 'TEXT', data: { text: bigEvidence } }] }),
+        engineFinding('zap-10024', { evidence: [{ kind: 'TEXT', data: { url: 'https://www.example.net/khoa-hoc/k9-1718000000000', note: '[REDACTED:email]' },
+          full: { url: 'https://www.example.net/khoa-hoc/k9-1718000000000', note: 'alice@example.com', more: 'password=hunter2secret' } }] }),
       ],
     });
     okr(res, [200, 202, 204]);
     expect((await jobRow(aJob.j.id))?.status).toBe('SUCCEEDED');
     const fA = (await E.DB.prepare(`SELECT * FROM findings WHERE engine_id = 'zap_baseline' AND org_id = ?`).bind(A.fx.orgId).all<Record<string, any>>()).results;
-    expect(fA.length).toBe(2);
+    expect(fA.length).toBe(3);
     expect(fA.every((f) => f.asset_id === A.web)).toBe(true);
     const fB = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM findings WHERE org_id = ? AND engine_id = 'zap_baseline'`).bind(B.fx.orgId).first<{ n: number }>());
     expect(fB?.n).toBe(0);
@@ -168,6 +175,42 @@ describe('Acceptance 8 — leasing and completion', () => {
     expect(ev.every((e) => e.org_id === A.fx.orgId)).toBe(true);
     expect(JSON.stringify(ev)).not.toContain('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxYTMifQ');
     for (const e of ev) expect(e.data.length).toBeLessThanOrEqual(16 * 1024 + 256);
+    // Real data: sealed at rest, shown only in the technical PDF an owner or administrator asks for; secrets never.
+    const full = (await E.DB.prepare('SELECT data, data_full FROM finding_evidence WHERE org_id = ? AND data_full IS NOT NULL').bind(A.fx.orgId).all<{ data: string; data_full: string }>()).results;
+    expect(full.length).toBe(1);
+    expect(full[0].data).toContain('k9-1718000000000');
+    expect(JSON.stringify(full)).not.toMatch(/alice@example|hunter2/);
+    const mc = (await memberContext(E.DB, A.fx.users.owner.id, A.fx.orgId))!;
+    const at = { nowIso: new Date().toISOString() };
+    const masked = JSON.stringify(await gatherReportData(E.DB, mc.org, 'TECHNICAL', {}, at));
+    const real = JSON.stringify(await gatherReportData(E.DB, mc.org, 'TECHNICAL', {}, { ...at, reveal: (x) => decryptString(env as any, x, `evidence:${A.fx.orgId}`) }));
+    expect(masked).not.toContain('alice@example.com');
+    expect(real).toContain('alice@example.com');
+    expect(real).not.toContain('hunter2secret');
+    const owner = await login(A.fx.users.owner.email);
+    const base = `/api/orgs/${A.fx.orgId}/reports`;
+    const made = await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'PDF', sensitive: true });
+    expect(made.status, made.text).toBe(201);
+    expect((await api(owner, 'GET', base)).body.items[0].sensitive).toBe(true);
+    expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'CSV', sensitive: true })).status).toBe(422);
+    // Passwords, tokens, cookies: only after the platform administrator allows it, and no longer once it is turned off.
+    const everything = { kind: 'TECHNICAL', format: 'PDF', secrets: true };
+    const allow = (enabled: boolean) => adminApi(sa, 'PATCH', `/api/admin/orgs/${A.fx.orgId}/evidence-unmasked`, { enabled, reason: 'synthetic test' });
+    expect((await api(owner, 'POST', base, everything)).status).toBe(403);
+    expect((await adminApi(sp, 'PATCH', `/api/admin/orgs/${A.fx.orgId}/evidence-unmasked`, { enabled: true })).status).toBe(403);
+    okr(await allow(true), [200]);
+    const all = await api(owner, 'POST', base, everything);
+    expect(all.status, all.text).toBe(201);
+    const get = () => raw(`${base}/${all.body.id}/download`, { headers: { cookie: owner.cookie } });
+    expect((await get()).status).toBe(200);
+    okr(await allow(false), [200]);
+    expect((await get()).status).toBe(403);
+    expect(evidenceData({ note: 'password=hunter2secret' }, 'ALL')).toContain('hunter2secret');
+    expect(evidenceData({ note: 'password=hunter2secret', k: 'nrn_abc_def123' }, 'PERSONAL')).not.toMatch(/hunter2secret|nrn_abc/);
+    expect(evidenceData({ k: 'nrn_abc_def123' }, 'ALL')).not.toContain('nrn_abc');
+    await E.DB.prepare("UPDATE memberships SET role = 'ANALYST' WHERE user_id = ? AND org_id = ?").bind(A.fx.users.owner.id, A.fx.orgId).run();
+    expect((await api(owner, 'POST', base, { kind: 'TECHNICAL', format: 'PDF', sensitive: true })).status).toBe(403);
+    expect((await raw(`${base}/${made.body.id}/download`, { headers: { cookie: owner.cookie } })).status).toBe(403);
     // completing twice is refused
     expectErr(await complete(aJob.t, aJob.j.id, { status: 'SUCCEEDED', findings: [], summary: {} }), [404, 409]);
     // B's job is untouched
@@ -210,6 +253,11 @@ describe('Acceptance 8 — leasing and completion', () => {
     const other = await createRunner(); okr(await heartbeat(other.token, ['zap_baseline']), [200, 204]);
     expectErr(await runnerApi(other.token, 'POST', `/jobs/${job.id}/progress`, { message: 'x', percent: 10 }), [403, 404, 409]);
     okr(await runnerApi(r.token, 'POST', `/jobs/${job.id}/progress`, { message: 'đang chạy', percent: 10 }), [200, 202, 204]);
+    const progress = JSON.parse((await jobRow(job.id))!.progress);
+    expect(progress).toMatchObject({ message: 'đang chạy', percent: 10 });
+    expect(Date.parse(progress.at)).toBeGreaterThan(0);
+    okr(await runnerApi(r.token, 'POST', `/jobs/${job.id}/progress`, { message: 'token=synthetic-secret-value', percent: 20 }), [200, 202, 204]);
+    expect((await jobRow(job.id))!.progress).not.toContain('synthetic-secret-value');
   });
 });
 

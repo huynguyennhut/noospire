@@ -1,6 +1,5 @@
 // Noospire Dash — Cloudflare Workers + D1 + private R2.
-// Environments: demo (local, synthetic data only), staging, production.
-// IDs marked REPLACE_ME are created by the account owner (see docs/DEPLOY.md).
+// Environments: demo (local, synthetic data only) and production. There is no staging deployment (merged 2026-12-10).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "noospire-dash",
@@ -14,7 +13,7 @@
     "run_worker_first": ["/api/*"]
   },
   "observability": { "enabled": true },
-  // Report fonts (worker/lib/fonts.ts) are bundled as binary ArrayBuffer modules.
+  "placement": { "mode": "smart" },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
 
   "env": {
@@ -25,20 +24,12 @@
       "r2_buckets": [{ "binding": "REPORTS", "bucket_name": "noospire-dash-demo-reports" }],
       "triggers": { "crons": ["*/15 * * * *", "* * * * *"] }
     },
-    "staging": {
-      "name": "noospire-dash-staging",
-      "workers_dev": true,
-      "vars": { "APP_ENV": "staging", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://noospire-dash-staging.noosguard.workers.dev", "ADMIN_URL": "https://noospire-admin-staging.noosguard.workers.dev", "MAIL_PROVIDER": "outbox", "ALLOW_SIGNUP": "true" },
-      "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-staging", "database_id": "7b73ebd7-5b47-4eb1-beb5-818190c18e49", "migrations_dir": "migrations" }],
-      "triggers": { "crons": ["*/15 * * * *", "* * * * *"] }
-    },
     "production": {
-      // SAFETY: the logged-in account's workers.dev subdomain is "noosguard" and already runs
-      // workers named "dash" and "admin" (NoosGuard). Never name this "dash" on that account.
-      // dash.noospire.workers.dev needs an account whose subdomain is "noospire" (see docs/DEPLOY.md).
+      // Not deployed while NoosPire runs on the owner's machine (docs/APP_HOST.md); app-host/host.mjs reads these vars.
+      // SAFETY: this name and D1 belong to the NoosGuard account. Never use "dash" or "admin" there: that overwrites NoosGuard.
       "name": "noospire-dash",
       "workers_dev": true,
-      "vars": { "APP_ENV": "production", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://noospire-dash.noosguard.workers.dev", "ADMIN_URL": "https://noospire-admin.noosguard.workers.dev", "MAIL_PROVIDER": "outbox", "ALLOW_SIGNUP": "true" },
+      "vars": { "APP_ENV": "production", "ALLOW_DEMO_SEED": "false", "COOKIE_SECURE": "true", "DASH_URL": "https://dash.noospire.workers.dev", "ADMIN_URL": "https://admin.noospire.workers.dev", "MAIL_PROVIDER": "outbox", "ALLOW_SIGNUP": "true", "INTEL_FEEDS": "true", "TELEGRAM_BOT_USERNAME": "noospirebot" },
       "d1_databases": [{ "binding": "DB", "database_name": "noospire-dash-prod", "database_id": "cccf0b55-8d35-45db-bfac-834e2faac188", "migrations_dir": "migrations" }],
       "triggers": { "crons": ["*/15 * * * *", "* * * * *"] }
     }

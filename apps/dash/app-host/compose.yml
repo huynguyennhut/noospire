@@ -1,0 +1,43 @@
+# NoosPire on this machine. See ../docs/APP_HOST.md.
+#   docker compose -f app-host/compose.yml up -d
+name: noospire-app
+services:
+  egress:
+    image: noospire-runner-egress:0.1.0
+    entrypoint: ["/bin/sh", "/egress.sh"]
+    volumes: ["./egress.sh:/egress.sh:ro"]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8790:8790"]
+    healthcheck: { test: ["CMD", "test", "-f", "/tmp/egress.ready"], interval: 5s, retries: 12 }
+    restart: unless-stopped
+  app:
+    image: node:26-bookworm-slim
+    network_mode: "service:egress"
+    depends_on: { egress: { condition: service_healthy } }
+    user: "1000:1000"
+    working_dir: /app
+    command: ["node", "--no-warnings", "app-host/host.mjs"]
+    env_file: ["${HOME}/.config/noospire/app.env"]
+    environment: { DATA_DIR: /data, HOME: /tmp, QUIET: "${QUIET:-0}" }
+    volumes:
+      - ./:/app/app-host:ro
+      - ../.wrangler/app:/app/.wrangler/app:ro
+      - ../.wrangler/bot-host:/app/.wrangler/bot-host:ro
+      - ../node_modules:/app/node_modules:ro
+      - ../wrangler.jsonc:/app/wrangler.jsonc:ro
+      - ../wrangler.admin.jsonc:/app/wrangler.admin.jsonc:ro
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+      - ${HOME}/.local/share/noospire/app:/data
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 1536m
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# NOOSFORGE / Noospire Security Intelligence Platform
+# NOOSPIRE / Noospire Security Intelligence Platform
 # QA & Production Verification Test Environment Setup Script
 #
 # Objectives:
@@ -19,7 +19,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${PROJECT_ROOT}"
 
 echo "=============================================================================="
-echo " [NOOSFORGE QA] Initializing Test & Audit Environment Verification"
+echo " [NOOSPIRE QA] Initializing Test & Audit Environment Verification"
 echo " Project Root: ${PROJECT_ROOT}"
 echo " Timestamp:    $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 echo "=============================================================================="
@@ -175,5 +175,5 @@ if curl -s -f http://127.0.0.1:8080/healthz/ready >/dev/null 2>&1; then
 fi
 
 echo -e "\n=============================================================================="
-echo " [NOOSFORGE QA] Environment Setup & Verification Complete. Ready for Audit."
+echo " [NOOSPIRE QA] Environment Setup & Verification Complete. Ready for Audit."
 echo "=============================================================================="

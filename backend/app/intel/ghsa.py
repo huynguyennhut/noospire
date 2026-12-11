@@ -2,7 +2,7 @@
 
 Supports advisory querying, rate-limit header tracking (X-RateLimit-Remaining, X-RateLimit-Reset),
 and offline sample fixture fallbacks.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ class GHSAClient:
         headers = {
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"

@@ -50,8 +50,8 @@ def read_inventory(database: Path) -> dict:
         {"path": "backend/app/core/empire_seeder.py", "meaning": "Initial Empire seed; initial_seed proof is not ownership verification"},
         {"path": "EMPIRE_PENTEST_SCOPE.md", "meaning": "Historical seven-target scope document; no independent ownership corroboration"},
         {"path": "backend/app/api/assets.py", "meaning": "CSV/JSON/OpenAPI ingestion capability, not a designated inventory source"},
-        {"path": "deploy/README_DEPLOY.md", "meaning": "NOOSFORGE platform health endpoints; not Empire customer health endpoints"},
-        {"path": "deploy/.env.example", "meaning": "NOOSFORGE platform configuration; not a supplied customer secret store"}]
+        {"path": "deploy/README_DEPLOY.md", "meaning": "NOOSPIRE platform health endpoints; not Empire customer health endpoints"},
+        {"path": "deploy/.env.example", "meaning": "NOOSPIRE platform configuration; not a supplied customer secret store"}]
     return report
 
 

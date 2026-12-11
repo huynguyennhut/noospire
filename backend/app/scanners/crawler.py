@@ -9,6 +9,7 @@ from urllib.parse import urldefrag, urljoin, urlparse
 
 import httpx
 
+from backend.app.core.ssrf import SSRFProtector
 from backend.app.scanners.base import CancellationToken
 
 logger = logging.getLogger("sentinel.crawler")
@@ -156,31 +157,33 @@ class AsyncBFSCrawler:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         }
 
-        async with httpx.AsyncClient(
-            timeout=self.timeout,
-            verify=False,
-            follow_redirects=self.follow_redirects,
-            headers=headers,
-        ) as client:
-            while queue and len(visited) < self.max_pages:
-                if cancel_token and cancel_token.is_cancelled:
-                    stopped_reason = "cancelled"
-                    if log_callback:
-                        await log_callback("crawler", "Crawl cancelled via CancellationToken.")
-                    break
+        while queue and len(visited) < self.max_pages:
+            if cancel_token and cancel_token.is_cancelled:
+                stopped_reason = "cancelled"
+                if log_callback:
+                    await log_callback("crawler", "Crawl cancelled via CancellationToken.")
+                break
 
-                current_url, current_depth = queue.popleft()
+            current_url, current_depth = queue.popleft()
 
-                if current_url in visited:
-                    continue
+            if current_url in visited:
+                continue
 
-                visited.add(current_url)
+            visited.add(current_url)
 
-                # Rate limiting delay
-                if self.rate_limit_delay > 0:
-                    await asyncio.sleep(self.rate_limit_delay)
+            # Rate limiting delay
+            if self.rate_limit_delay > 0:
+                await asyncio.sleep(self.rate_limit_delay)
 
-                try:
+            try:
+                # Use SSRF-validated client with strict TLS verification and no unbounded redirects
+                async with SSRFProtector.create_safe_client(
+                    target_url=current_url,
+                    allow_private=False,
+                    timeout=self.timeout,
+                    verify_tls=True,
+                    headers=headers,
+                ) as client:
                     resp = await client.get(current_url)
                     content_type = resp.headers.get("content-type", "").lower()
                     content_length = len(resp.content)
@@ -221,15 +224,15 @@ class AsyncBFSCrawler:
                             f"Crawled ({len(visited)}/{self.max_pages}): {current_url} [HTTP {status_code}, Depth {current_depth}]"
                         )
 
-                except Exception as exc:
-                    logger.debug(f"Crawler error on {current_url}: {exc}")
-                    ep = DiscoveredEndpoint(
-                        url=current_url,
-                        depth=current_depth,
-                        status_code=0,
-                        error=str(exc),
-                    )
-                    endpoints.append(ep)
+            except Exception as exc:
+                logger.debug(f"Crawler error on {current_url}: {exc}")
+                ep = DiscoveredEndpoint(
+                    url=current_url,
+                    depth=current_depth,
+                    status_code=0,
+                    error=str(exc),
+                )
+                endpoints.append(ep)
 
             if len(visited) >= self.max_pages:
                 stopped_reason = "max_pages_reached"

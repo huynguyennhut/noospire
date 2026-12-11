@@ -6,13 +6,13 @@ if not os.path.exists(edge_path):
     edge_path = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 
 urls = [
-    ('Root /', 'https://noosforge-soc.pages.dev/'),
-    ('Dashboard', 'https://noosforge-soc.pages.dev/dashboard/'),
-    ('Assets', 'https://noosforge-soc.pages.dev/assets/'),
-    ('Findings', 'https://noosforge-soc.pages.dev/findings/'),
-    ('Scans', 'https://noosforge-soc.pages.dev/scans/'),
-    ('Empire Modules', 'https://noosforge-soc.pages.dev/empire-modules/'),
-    ('Health', 'https://noosforge-soc.pages.dev/health/'),
+    ('Root /', 'https://noospire-soc.pages.dev/'),
+    ('Dashboard', 'https://noospire-soc.pages.dev/dashboard/'),
+    ('Assets', 'https://noospire-soc.pages.dev/assets/'),
+    ('Findings', 'https://noospire-soc.pages.dev/findings/'),
+    ('Scans', 'https://noospire-soc.pages.dev/scans/'),
+    ('Empire Modules', 'https://noospire-soc.pages.dev/empire-modules/'),
+    ('Health', 'https://noospire-soc.pages.dev/health/'),
 ]
 
 for label, url in urls:
@@ -20,13 +20,13 @@ for label, url in urls:
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='ignore')
     html = res.stdout
     has_379 = '379' in html
-    has_brand = 'NOOSFORGE' in html
+    has_brand = 'NOOSPIRE' in html
     has_404_err = '404: This page could not be found' in html and '<html id="__next_error__"' in html
     is_404_visible = 'id="__next_error__"' in html
     
     print(f"=== {label} ({url}) ===")
     print(f"  DOM Length: {len(html)} bytes")
-    print(f"  Brand 'NOOSFORGE' present: {has_brand}")
+    print(f"  Brand 'NOOSPIRE' present: {has_brand}")
     print(f"  Asset count '379' present: {has_379}")
     print(f"  Visible 404 Error: {is_404_visible}")
     

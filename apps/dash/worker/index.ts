@@ -25,6 +25,16 @@ import scope from './routes/scope';
 // Additive (orchestrator, round 3): scans/profiles/engines + runner API.
 import scans from './routes/scans';
 import runnerApi from './routes/runner-api';
+// Additive (intel, S4): security intelligence, remediation tasks, posture index.
+import intel from './routes/intel';
+import tasks from './routes/tasks';
+import posture from './routes/posture';
+// Additive (monitoring/notifications, S5): monitors, notification center + channels, Telegram webhook.
+import monitors from './routes/monitors';
+import { automationRoutes, batchRoutes } from './routes/automation'; // 0015
+import notifications from './routes/notifications';
+import integrations from './routes/integrations';
+import ai from './routes/ai'; // AI (S6)
 
 const app = new Hono<AppEnv>();
 
@@ -42,6 +52,9 @@ app.route('/api/ingest/v1', ingest);
 
 // Self-hosted runners: runner token (nrn_…), no cookie, no CSRF (routes/runner-api.ts authenticates).
 app.route('/api/runner/v1', runnerApi as unknown as Hono<AppEnv>);
+
+// S5: public integration webhooks (Telegram secret-token header; routes/integrations.ts authenticates).
+app.route('/api/integrations', integrations);
 
 // Org list/create (session only).
 app.use('/api/orgs', requireSession);
@@ -62,6 +75,14 @@ app.route('/api/orgs/:orgId/reports', reports);
 app.route('/api/orgs/:orgId/ownership', ownership);
 app.route('/api/orgs/:orgId/discovery', discovery);
 app.route('/api/orgs/:orgId/scope', scope);
+app.route('/api/orgs/:orgId/monitors', monitors); // S5
+app.route('/api/orgs/:orgId/automation', automationRoutes); // 0015
+app.route('/api/orgs/:orgId/scan-batches', batchRoutes); // 0015
+app.route('/api/orgs/:orgId/notifications', notifications); // S5
+app.route('/api/orgs/:orgId/ai', ai); // AI (S6)
+app.route('/api/orgs/:orgId/intel', intel);
+app.route('/api/orgs/:orgId/tasks', tasks);
+app.route('/api/orgs/:orgId/posture', posture);
 app.route('/api/orgs/:orgId', scans); // /scan-profiles, /engines, /scans/*, /finding-evidence/:id
 
 app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: 'Not found' } }, 404));

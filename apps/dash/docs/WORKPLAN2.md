@@ -1,6 +1,6 @@
 # Round 2 — admin plane, tenant lifecycle, gaps, scanner bridge
 
-Deploy target decided by the owner (2026-12-08): the logged-in Cloudflare account's workers.dev
+(Superseded 2026-12-11: see DEPLOY.md.) Deploy target decided by the owner (2026-12-08): the logged-in Cloudflare account's workers.dev
 subdomain is `noosguard` and it already runs NoosGuard workers named `dash` and `admin`.
 Noospire deploys as **`noospire-dash`** and **`noospire-admin`** (→ `*.noosguard.workers.dev`),
 staging first. Never use the names `dash`/`admin` on that account.

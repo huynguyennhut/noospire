@@ -4,6 +4,7 @@ import { id, now } from './util';
 import { redactValue } from './redact';
 
 export type AuditAction =
+  | 'telegram.report' | 'telegram.report_queued'
   | 'auth.login' | 'auth.login_failed' | 'auth.logout'
   | 'org.create' | 'org.update' | 'org.retention_set' | 'org.steward_set'
   | 'member.invite' | 'member.join' | 'member.role_change' | 'member.remove'
@@ -23,8 +24,14 @@ export type AuditAction =
   | 'auth.email_verified' | 'auth.verify_resend' | 'auth.password_forgot' | 'auth.password_reset'
   | 'auth.password_change' | 'auth.password_change_failed' | 'auth.oauth_login' | 'auth.oauth_link' | 'auth.oauth_failed'
   // Additive (assets, round 3): ownership proofs, discovery, scope decisions, OpenAPI import, onboarding.
-  | 'ownership.create' | 'ownership.check' | 'ownership.verified' | 'ownership.revoke' | 'ownership.recheck' | 'ownership.lapsed'
-  | 'discovery.run' | 'scope.decide' | 'asset.openapi_import' | 'asset.onboard';
+  | 'ownership.create' | 'ownership.check' | 'ownership.verified' | 'ownership.revoke' | 'ownership.recheck' | 'ownership.lapsed' | 'ownership.manual_request' | 'ownership.manual_cancel' | 'ownership.manual_rejected' | 'bot.admin_message' | 'bot.key_revoked'
+  | 'discovery.run' | 'scope.decide' | 'asset.openapi_import' | 'asset.onboard'
+  // Additive (AI, S6): every model call and BYO key change.
+  | 'ai.explain' | 'ai.ask' | 'ai.key_set' | 'ai.settings_set'
+  // Additive (unified sign-in + bot access, 0014):
+  | 'auth.sso_issue' | 'auth.sso_login' | 'bot.activate' | 'bot.activate_failed' | 'bot.key_issued'
+  // Additive (automation, 0015):
+  | 'scan.batch' | 'scan.batch_cancel' | 'automation.update';
 
 export interface AuditEntry {
   orgId: string | null;

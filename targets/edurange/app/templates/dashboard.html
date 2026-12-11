@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — EduRange{% endblock %}
+{% block content %}
+  <div class="card">
+    <h3>Welcome back, {{ user.username }}</h3>
+    <p class="muted">Your enrolled courses:</p>
+  </div>
+  {% for c in courses %}
+    <div class="card">
+      <h3><a href="/courses/{{ c.id }}" style="color:var(--fg)">{{ c.title }}</a></h3>
+      <p class="muted">{{ c.description }}</p>
+    </div>
+  {% else %}
+    <p class="muted">You are not enrolled in any course yet.</p>
+  {% endfor %}
+{% endblock %}

@@ -1,4 +1,4 @@
-"""Global pytest fixtures and test harness configuration for NOOSFORGE Security Intelligence.
+"""Global pytest fixtures and test harness configuration for NOOSPIRE Security Intelligence.
 Provides ASGI HTTP async client, database session management, and isolation helpers.
 """
 

@@ -11,17 +11,26 @@ export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 export const SEVERITIES: Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
 export type SevCounts = Partial<Record<Severity, number>>;
 
-export interface OrgLimits { max_assets: number; max_members: number; max_projects: number; max_import_mb: number; max_reports_per_day: number; max_scans_per_day: number }
-export const LIMIT_KEYS: (keyof OrgLimits)[] = ['max_assets', 'max_members', 'max_projects', 'max_import_mb', 'max_reports_per_day', 'max_scans_per_day'];
+export interface OrgLimits { max_assets: number; max_members: number; max_projects: number; max_import_mb: number; max_reports_per_day: number; max_scans_per_day: number; ai_tokens_per_month: number }
+export const LIMIT_KEYS: (keyof OrgLimits)[] = ['max_assets', 'max_members', 'max_projects', 'max_import_mb', 'max_reports_per_day', 'max_scans_per_day', 'ai_tokens_per_month'];
 /** Server caps (worker/admin/routes/orgs.ts LimitsSchema). */
-export const LIMIT_CAPS: Record<keyof OrgLimits, number> = { max_assets: 100_000, max_members: 10_000, max_projects: 10_000, max_import_mb: 50, max_reports_per_day: 10_000, max_scans_per_day: 1_000 };
+export const LIMIT_CAPS: Record<keyof OrgLimits, number> = { max_assets: 100_000, max_members: 10_000, max_projects: 10_000, max_import_mb: 50, max_reports_per_day: 10_000, max_scans_per_day: 1_000, ai_tokens_per_month: 100_000_000 };
 
 export interface OrgProfile { contact_name?: string; contact_phone?: string; website?: string; company_size?: string; use_case?: string }
 
 export interface OkFailed { succeeded: number; failed: number }
 export interface JobsHealth { last_run_at: string | null; ok: boolean | number | null; summary: unknown }
 
+export interface OpsStrip {
+  scans_24h: Record<string, number>;
+  automation: { orgs: number; news: number | null; next_scan_at: string | null } | null;
+  bot: { n: number; errors: number | null; avg_ms: number | null; max_ms: number | null; p50_ms: number | null; p95_ms: number | null; active: number | null; chats: number | null };
+  mail_7d: Record<string, number>;
+  ai_month: { calls: number; tokens: number; failed: number | null } | null;
+  ownership_requests_pending: number;
+}
 export interface Overview {
+  ops?: OpsStrip;
   orgs: { total: number; by_status: Partial<Record<OrgStatus, number>> };
   users: { total: number; disabled: number };
   assets_total: number;
@@ -68,7 +77,7 @@ export interface OrgSource { id: string; name: string; kind: string; health?: st
 
 export interface UserRow {
   id: string; name: string; email: string; created_at: string; disabled_at?: string | null;
-  orgs?: { id: string; name: string; role: string }[]; is_platform_admin?: boolean | null; platform_role?: AdminRole | null; last_seen_at?: string | null;
+  orgs?: { id: string; name: string; role: string }[]; is_platform_admin?: boolean | null; platform_role?: AdminRole | null; last_seen_at?: string | null; email_unverified?: number | boolean;
 }
 export interface PlatformAdminRow { user_id: string; email: string; name: string; role: AdminRole; created_at?: string; disabled_at?: string | null }
 
@@ -79,6 +88,13 @@ export interface SystemInfo {
   d1: Record<string, number> | { table: string; rows: number }[];
   failing_imports: { id?: string; org?: string | { id: string; name: string }; org_id?: string; org_name?: string; source?: string | { id: string; name: string }; error?: string | null; at: string }[];
   late_sources: { org?: string | { id: string; name: string }; org_id?: string; org_name?: string; source?: string | { id: string; name: string }; last_success_at?: string | null; expected_interval_hours?: number | null }[];
+  notifications?: DispatcherHealth | null; // S5
+}
+
+/** S5 notification dispatcher health (read-only). */
+export interface DispatcherHealth {
+  events_pending: number; oldest_pending_at: string | null; deliveries: Record<string, number>;
+  channels: { id: string; org: { id: string; name: string }; kind: string; status: string; failure_count: number; last_error: string | null; disabled_reason: string | null; updated_at: string }[];
 }
 
 export const PLATFORM_ACTIONS = [

@@ -15,7 +15,12 @@ export type Action =
   | 'audit.read'
   // S2–S7 (platform foundation)
   | 'ownership.manage' | 'scope.approve' | 'scan.run' | 'scan.cancel' | 'scan.read'
-  | 'monitor.manage' | 'ai.use' | 'integration.manage' | 'billing.read' | 'billing.manage';
+  | 'monitor.manage' | 'ai.use' | 'integration.manage' | 'billing.read' | 'billing.manage'
+  // S4 (intel agent): intel.read = advisories/matches/security news; posture.read = posture index;
+  // task.read = remediation tasks; task.manage = create/assign/due/close any task (analysts);
+  // task.work = act on tasks assigned to/created by you + send a check request to an analyst.
+  // Re-check (rescan) itself requires scan.run.
+  | 'intel.read' | 'posture.read' | 'task.read' | 'task.manage' | 'task.work';
 
 const ALL: Action[] = [
   'org.read', 'org.manage', 'member.read', 'member.manage', 'project.read', 'project.manage',
@@ -24,9 +29,11 @@ const ALL: Action[] = [
   'report.read', 'report.export', 'audit.read',
   'ownership.manage', 'scope.approve', 'scan.run', 'scan.cancel', 'scan.read',
   'monitor.manage', 'ai.use', 'integration.manage', 'billing.read', 'billing.manage',
+  'intel.read', 'posture.read', 'task.read', 'task.manage', 'task.work',
 ];
 
-const READ: Action[] = ['org.read', 'member.read', 'project.read', 'asset.read', 'finding.read', 'exception.read', 'source.read', 'report.read', 'scan.read'];
+const READ: Action[] = ['org.read', 'member.read', 'project.read', 'asset.read', 'finding.read', 'exception.read', 'source.read', 'report.read', 'scan.read',
+  'intel.read', 'posture.read', 'task.read'];
 
 export const MATRIX: Record<Role, Action[]> = {
   OWNER: ALL,
@@ -34,9 +41,10 @@ export const MATRIX: Record<Role, Action[]> = {
   // Analyst: triages and verifies, imports results, exports reports. Cannot manage members/org/tokens.
   // Security Analyst: also verifies ownership, approves scope, runs/cancels scans, uses AI.
   ANALYST: [...READ, 'asset.write', 'finding.write', 'finding.work', 'finding.verify', 'ingest.write', 'report.export',
-    'ownership.manage', 'scope.approve', 'scan.run', 'scan.cancel', 'ai.use'],
+    'ownership.manage', 'scope.approve', 'scan.run', 'scan.cancel', 'ai.use', 'task.manage', 'task.work'],
   // Engineer: works assigned/visible findings inside granted projects only.
-  ENGINEER: ['org.read', 'project.read', 'asset.read', 'finding.read', 'finding.work', 'exception.read', 'report.read', 'scan.read', 'ai.use'],
+  ENGINEER: ['org.read', 'project.read', 'asset.read', 'finding.read', 'finding.work', 'exception.read', 'report.read', 'scan.read', 'ai.use',
+    'intel.read', 'posture.read', 'task.read', 'task.work'],
   // Auditor: read-only + audit log; export only when org setting auditor_can_export = true.
   AUDITOR: [...READ, 'audit.read'],
   // Billing Manager: subscription/usage only, plus basic org visibility. No security data.

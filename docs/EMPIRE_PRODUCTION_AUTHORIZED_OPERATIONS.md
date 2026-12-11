@@ -11,15 +11,15 @@ Current inventory facts: [Empire inventory guidance](EMPIRE_INVENTORY_GUIDANCE.m
 ---
 
 Theme: Invert (Light)Light Theme: Warm
-NOOSFORGE — EMPIRE PRODUCTION AUTHORIZED OPERATIONS PROMPT
+NOOSPIRE — EMPIRE PRODUCTION AUTHORIZED OPERATIONS PROMPT
 Version: 1.0
 Purpose: Production-only, full-scope, authorized security assessment and continuous monitoring for Empire Education.
-Use: Add this document to the existing NOOSFORGE repository instructions and treat it as the authoritative operational-scope update to earlier public-only instructions.
+Use: Add this document to the existing NOOSPIRE repository instructions and treat it as the authoritative operational-scope update to earlier public-only instructions.
 
 0. AUTHORITATIVE SCOPE UPDATE
 This document supersedes earlier instructions that restricted customer scanning to public unauthenticated surfaces only, provided those earlier instructions conflict with this document.
 
-The project owner has stated that the NOOSFORGE team has received authorization from Empire's development team and the relevant system owner to perform security assessment on Empire Education's real production environment and its in-scope infrastructure.
+The project owner has stated that the NOOSPIRE team has received authorization from Empire's development team and the relevant system owner to perform security assessment on Empire Education's real production environment and its in-scope infrastructure.
 
 For work within the Empire-owned/operated scope recorded in the asset inventory:
 
@@ -46,7 +46,7 @@ Do not use a generic AUTH_REQUIRED status as a terminal scan result. If a test c
 2.1 Target environment
 The customer assessment target is Empire's actual production environment.
 Do not substitute a staging, QA, demo, sandbox, localhost, mock server, or fabricated target and claim customer assessment coverage.
-Local unit tests, static checks, and isolated tests of NOOSFORGE's own code may still be used for software engineering quality. They are not Empire assessment results and must be labelled separately.
+Local unit tests, static checks, and isolated tests of NOOSPIRE's own code may still be used for software engineering quality. They are not Empire assessment results and must be labelled separately.
 The production scan configuration must identify the environment as production and display the exact target scope before execution.
 Do not silently point a production scan at a similarly named or newly discovered unrelated host.
 2.2 Production safety
@@ -94,7 +94,7 @@ Authentication, session, identity, and account-management components.
 Supporting tools such as English-learning utilities, news/RSS processing, and other integrated services.
 Asset discovery rules:
 
-Start from known Empire-provided domains, IP ranges, architecture notes, DNS records, API documents, repositories, deployment manifests, and existing NOOSFORGE records.
+Start from known Empire-provided domains, IP ranges, architecture notes, DNS records, API documents, repositories, deployment manifests, and existing NOOSPIRE records.
 Correlate evidence from multiple sources before classifying an asset as Empire-owned.
 Record the discovery source, first-seen time, last-seen time, ownership confidence, environment, and scope decision.
 Do not automatically scan arbitrary third-party hosts simply because a page links to them, a DNS record references them, or a service calls them.
@@ -224,7 +224,7 @@ Verify the actual binary/container version before execution.
 Validate configuration and target scope before starting jobs.
 Use safe templates and checks by default. Exclude DoS, brute-force, destructive, persistence, and intrusive templates from production profiles.
 Respect rate limits, concurrency controls, target-specific cooldowns, and scanner resource budgets.
-Capture raw scanner output securely, normalize results into the NOOSFORGE finding schema, and retain a reference to the original evidence.
+Capture raw scanner output securely, normalize results into the NOOSPIRE finding schema, and retain a reference to the original evidence.
 Deduplicate findings deterministically without merging distinct affected assets or endpoints.
 Record scanner errors and partial coverage honestly.
 Never mark a scan successful merely because the process exited with code 0; verify that targets were reached and meaningful checks ran.
@@ -322,8 +322,8 @@ A report must state the exact assessment window, production asset scope, scan pr
 
 Never claim “full coverage” unless every asset and applicable check in the approved inventory has a recorded outcome. Coverage can be PASS, FINDING, NOT_APPLICABLE, BLOCKED, ERROR, or COVERAGE_GAP; a check with no execution evidence is not PASS.
 
-10. NOOSFORGE PLATFORM ENGINEERING REQUIREMENTS
-When implementing or modifying NOOSFORGE:
+10. NOOSPIRE PLATFORM ENGINEERING REQUIREMENTS
+When implementing or modifying NOOSPIRE:
 
 Audit the current repository before editing.
 Preserve working functionality and current design-system conventions.
@@ -337,10 +337,10 @@ Test production scanning controls without causing customer-impacting load.
 Use typed models, structured logging, error handling, and observability.
 Ensure job retries are idempotent and cancellation is reliable.
 Protect secrets and evidence throughout the pipeline.
-Maintain backup and recovery procedures for NOOSFORGE data.
+Maintain backup and recovery procedures for NOOSPIRE data.
 Do not modify Empire's production application, infrastructure configuration, data, or deployment state as part of a finding validation unless that change is explicitly part of a separately assigned remediation task.
 11. AUTONOMOUS WORKING BEHAVIOR
-Act as the lead engineer responsible for delivering the requested work in the existing NOOSFORGE repository.
+Act as the lead engineer responsible for delivering the requested work in the existing NOOSPIRE repository.
 
 For each user request:
 
@@ -361,14 +361,14 @@ Do not ask the user to reconfirm the standing authorization for ordinary, non-de
 When this prompt is first adopted:
 
 M0 — Repository and scope audit
-Read all existing NOOSFORGE instructions and technical documents.
+Read all existing NOOSPIRE instructions and technical documents.
 Inspect frontend, backend, database, API, scanner adapters, workers, scheduler, reports, deployment, and tests.
 Inspect current target inventory and identify which entries are verified Empire production assets.
 Identify old public-only restrictions and update only those that conflict with this production-authorized scope.
 Preserve independent protections such as secret redaction, scope controls, rate limiting, emergency stop, and process safety.
 Produce a gap analysis mapping every requirement in this prompt to the current implementation.
 M1 — Production asset inventory
-Reconcile Empire-provided assets and existing NOOSFORGE targets.
+Reconcile Empire-provided assets and existing NOOSPIRE targets.
 Record ownership evidence and scope status.
 Identify missing domains, APIs, IP ranges, services, and components.
 Do not silently expand to third-party infrastructure.
@@ -390,7 +390,7 @@ Normalize and deduplicate findings.
 Generate reports with explicit scope and limitations.
 Provide remediation ownership and retest workflow.
 M6 — Regression and release verification
-Verify all NOOSFORGE workflows affected by the implementation.
+Verify all NOOSPIRE workflows affected by the implementation.
 Verify dashboards, APIs, workers, scheduler, scanner adapters, reporting, and emergency stop.
 Publish a final evidence-based acceptance report.
 13. FINAL NON-NEGOTIABLE RULES
@@ -407,4 +407,4 @@ Do not fabricate metrics, findings, successful scans, coverage, or reports.
 Every PASS must have execution evidence; every coverage gap must be visible.
 Prioritize protecting Empire's live service and users while delivering the broadest safe, technically valid assessment possible.
 START NOW
-Read this document together with the existing NOOSFORGE project instructions. Audit the actual repository and current asset inventory. Update conflicting public-only operating assumptions. Then implement and execute the production-authorized assessment workflow in the existing project. Continue through implementation, verification, and evidence-based reporting rather than stopping at planning.
+Read this document together with the existing NOOSPIRE project instructions. Audit the actual repository and current asset inventory. Update conflicting public-only operating assumptions. Then implement and execute the production-authorized assessment workflow in the existing project. Continue through implementation, verification, and evidence-based reporting rather than stopping at planning.

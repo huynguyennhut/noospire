@@ -19,6 +19,11 @@ import { ScansPage, ScanRunPage } from './pages/Scans'; // orchestrator
 import { AccountSecurityPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/Identity';
 import { OnboardingPage } from './pages/Onboarding'; // assets agent (round 3)
 import { ScopeReviewPage } from './pages/Ownership'; // assets agent (round 3)
+import { AiAskPage } from './pages/AiAsk'; // AI (S6)
+import { MonitoringPage } from './pages/Monitoring'; // S5
+import { NotificationsPage } from './pages/Notifications'; // S5
+import { IntelPage, TasksPage } from './pages/Intel'; // intel agent (S4)
+import { SsoPage } from './pages/Sso'; // unified sign-in
 
 function UnauthorizedBridge() {
   const navigate = useNavigate();
@@ -51,6 +56,7 @@ function App() {
       <UnauthorizedBridge />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/sso" element={<SsoPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -71,6 +77,11 @@ function App() {
           <Route path="sources" element={<SourcesPage />} />
           <Route path="scans" element={<ScansPage />} />
           <Route path="scans/:runId" element={<ScanRunPage />} />
+          <Route path="ai" element={<AiAskPage />} />
+          <Route path="monitoring" element={<MonitoringPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="intel" element={<IntelPage />} />
+          <Route path="tasks" element={<TasksPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="settings" element={<SettingsPage />} />

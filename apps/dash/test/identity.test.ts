@@ -351,3 +351,21 @@ class TestAuthenticator {
 }
 
 void code; void uid; void ({} as Session);
+
+describe('Admin manual email confirmation (no mail provider yet)', () => {
+  it('identity-admin: SUPERADMIN + step-up + reason confirms email; SUPPORT cannot; audited; second call 409', async () => {
+    const body = signupBody();
+    const s = await signup(body, { verifyEmail: false });
+    await setOrgStatus(s.orgId, 'ACTIVE');
+    expectErr(await api(s.session, 'POST', `/api/orgs/${s.orgId}/projects`, newProject()), 403, 'email_unverified');
+    const sup = await adminLogin((await createPlatformAdmin('SUPPORT', 'vfsupport')).email);
+    expectErr(await adminApi(sup, 'POST', `/api/admin/users/${s.userId}/verify-email`, { reason: 'mail chưa gửi được' }), 403);
+    const sa = await adminLogin((await createPlatformAdmin('SUPERADMIN', 'vfsuper')).email);
+    expectErr(await adminApi(sa, 'POST', `/api/admin/users/${s.userId}/verify-email`, {}), 422);
+    okr(await adminApi(sa, 'POST', `/api/admin/users/${s.userId}/verify-email`, { reason: 'mail chưa gửi được' }), 200);
+    okr(await api(s.session, 'POST', `/api/orgs/${s.orgId}/projects`, newProject()), [200, 201]);
+    expectErr(await adminApi(sa, 'POST', `/api/admin/users/${s.userId}/verify-email`, { reason: 'mail chưa gửi được' }), 409);
+    const a = await E.DB.prepare(`SELECT COUNT(*) AS n FROM platform_audit WHERE action = 'user.email_verify' AND object_id = ?`).bind(s.userId).first<{ n: number }>();
+    expect(a?.n).toBe(1);
+  });
+});

@@ -13,7 +13,7 @@ options.set_capability("goog:loggingPrefs", {"browser": "ALL"})
 try:
     driver = webdriver.Chrome(options=options)
     print("Chrome launched successfully")
-    driver.get("https://noosforge-soc.pages.dev/")
+    driver.get("https://noospire-soc.pages.dev/")
     time.sleep(3)
     
     print("Page Title:", driver.title)

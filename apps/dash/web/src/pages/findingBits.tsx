@@ -8,6 +8,7 @@ import { actorLabel, fromDateInput, isOpen, isOverdue, toDateInput } from '../li
 import { Button, Drawer, ErrorState, F, FormError, Notice, Pill, SevChip, Skeleton, Tag, useToast, type Tone } from '../components/ui';
 import { useOrgHref } from '../components/Shell';
 import { FindingAdvanced } from './Scans'; // orchestrator
+import { AiExplainPanel } from './AiComponents'; // AI (S6)
 
 const STATUS_TONE: Record<FindingStatus, Tone> = {
   NEW: 'neutral', CONFIRMED: 'wait', IN_PROGRESS: 'run', PENDING_VERIFICATION: 'run',
@@ -215,6 +216,15 @@ export function FindingDrawer({ findingId, onClose, onChanged }: { findingId: st
             {f.recommendation ? <p className="prose">{f.recommendation}</p> : <p className="faint">{t('fd.d.recommendation.none')}</p>}
           </section>
           <FindingAdvanced finding={f} />
+          <AiExplainPanel findingId={f.id} />
+          <section className="section">
+            <h3>{t('fd.d.bugReport')}</h3>
+            <p className="faint">{t('fd.d.bugReport.sub')}</p>
+            <div className="row" style={{ gap: 8 }}>
+              <a className="btn btn-secondary btn-sm" href={`/api/orgs/${org.orgId}/findings/${f.id}/bug-report?format=pdf`} download>PDF</a>
+              <a className="btn btn-ghost btn-sm" href={`/api/orgs/${org.orgId}/findings/${f.id}/bug-report?format=md`} download>Markdown</a>
+            </div>
+          </section>
 
           <section className="section">
             <h3>{t('fd.d.workflow')}</h3>

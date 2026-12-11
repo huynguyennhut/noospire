@@ -5,16 +5,19 @@ import { useOrg, useSession } from '../lib/session';
 import { useI18n, fieldErrors } from '../i18n';
 import { ROLES, type AssetGroup, type Invite, type Member, type OrgLimits, type Project, type Role } from '../lib/types';
 import { critLevels } from '../lib/util';
+import { AiSettingsPanel } from './AiComponents'; // AI (S6)
+import { useAiT } from './aiStrings'; // AI (S6)
 import {
   Button, ConfirmButton, Empty, F, FormError, Forbidden, Frame, Loadable, Notice, PageHead, SecretOnce, Switch, Tabs, Tag,
   useDocTitle, useToast,
 } from '../components/ui';
 
-type Tab = 'org' | 'members' | 'projects';
+type Tab = 'org' | 'members' | 'projects' | 'ai'; // 'ai': AI (S6)
 
 export function SettingsPage() {
   useDocTitle('nav.settings');
   const { t } = useI18n();
+  const aiT = useAiT(); // AI (S6)
   const org = useOrg();
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as Tab) || 'org';
@@ -22,6 +25,7 @@ export function SettingsPage() {
   const tabs: { value: Tab; label: string }[] = [{ value: 'org', label: t('st.tab.org') }];
   if (org.can('member.read')) tabs.push({ value: 'members', label: t('st.tab.members') });
   tabs.push({ value: 'projects', label: t('st.tab.projects') });
+  tabs.push({ value: 'ai', label: aiT.at('settings.tab') }); // AI (S6)
   return (
     <>
       <PageHead title={t('st.title')} lede={t('st.lede')} />
@@ -30,6 +34,7 @@ export function SettingsPage() {
         {tab === 'org' ? <OrgSettings /> : null}
         {tab === 'members' ? (org.can('member.read') ? <Members /> : <Forbidden />) : null}
         {tab === 'projects' ? <Projects /> : null}
+        {tab === 'ai' ? <AiSettingsPanel /> : null}
       </div>
     </>
   );

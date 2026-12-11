@@ -1,4 +1,4 @@
-"""Comprehensive test suite for NOOSFORGE Security Intelligence enhancements.
+"""Comprehensive test suite for NOOSPIRE Security Intelligence enhancements.
 Covers:
 1. Ultra Admin Seeding, Flexible Username/Email Authentication & Dev Tracking
 2. Complete Log Lifecycle (Query with date/range filters, Export JSON/CSV, Purge) & System State Reset
@@ -233,7 +233,7 @@ async def test_logs_export_json_and_csv(client: AsyncClient):
     resp_json = await client.get("/api/v1/logs/export?format=json")
     assert resp_json.status_code == 200
     assert resp_json.headers["content-type"].startswith("application/json")
-    assert "attachment; filename=noosforge_logs.json" in resp_json.headers.get("content-disposition", "")
+    assert "attachment; filename=noospire_logs.json" in resp_json.headers.get("content-disposition", "")
     json_data = resp_json.json()
     assert isinstance(json_data, list)
 
@@ -241,7 +241,7 @@ async def test_logs_export_json_and_csv(client: AsyncClient):
     resp_csv = await client.get("/api/v1/logs/export?format=csv")
     assert resp_csv.status_code == 200
     assert "text/csv" in resp_csv.headers["content-type"]
-    assert "attachment; filename=noosforge_logs.csv" in resp_csv.headers.get("content-disposition", "")
+    assert "attachment; filename=noospire_logs.csv" in resp_csv.headers.get("content-disposition", "")
     assert "scan_id" in resp_csv.text
 
 

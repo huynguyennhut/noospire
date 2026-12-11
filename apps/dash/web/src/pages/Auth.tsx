@@ -65,7 +65,7 @@ export function LoginPage() {
       {params.get('expired') ? <Notice tone="warn" icon="clock">{t('login.expired')}</Notice> : null}
       <OAuthErrorNotice />
       <form onSubmit={submit} className="stack" noValidate>
-        <F label={t('login.email')}>{(id) => <input id={id} className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus autoFocus />}</F>
+        <F label={t('login.email')}>{(id) => <input id={id} className="input" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus autoFocus />}</F>
         <F label={t('login.password')}>{(id) => <input id={id} className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</F>
         {err ? <Notice tone="bad" icon="alert"><span role="alert">{err}</span></Notice> : null}
         <Button type="submit" variant="primary" busy={busy} disabled={!email || !password}>{t('login.submit')}</Button>

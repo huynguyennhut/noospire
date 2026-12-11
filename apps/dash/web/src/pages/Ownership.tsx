@@ -231,8 +231,97 @@ export function OwnershipPanel({ asset, onChanged }: { asset: OwnershipAssetInfo
             </div>
           )}
         </Loadable>
+        {!asset.archived_at ? <ManualRequest assetId={asset.id} verified={asset.verification_status === 'VERIFIED'} canManage={can('ownership.manage')} /> : null}
       </div>
     </Frame>
+  );
+}
+
+// ---------- 0017: manual verification request (reviewed by a NoosPire SUPERADMIN) ----------
+interface ManualReq { id: string; asset_id: string; hostname: string; reference: string; note: string | null; status: string; decision_note: string | null; decided_at: string | null; created_at: string; requested_by_name: string | null }
+const MR = {
+  vi: {
+    title: 'Xác minh thủ công', lede: 'Không đặt được bản ghi DNS hoặc tệp HTTP? Gửi yêu cầu để quản trị viên NoosPire xác minh bằng giấy tờ (hợp đồng, thư nhà đăng ký tên miền, biên bản làm việc). Yêu cầu được gửi ngay cho quản trị viên qua Telegram và email.',
+    open: 'Yêu cầu xác minh thủ công', ref: 'Tài liệu tham chiếu', refHelp: 'Ví dụ: Hợp đồng số …, thư xác nhận của nhà đăng ký tên miền ngày …',
+    note: 'Ghi chú cho quản trị viên', contact: 'Liên hệ (SĐT/Telegram)', send: 'Gửi yêu cầu', cancel: 'Huỷ yêu cầu', sent: 'Đã gửi yêu cầu, chờ quản trị viên duyệt',
+    PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', CANCELLED: 'Đã huỷ', decision: 'Phản hồi',
+  },
+  en: {
+    title: 'Manual verification', lede: 'Cannot add a DNS record or HTTP file? Ask a NoosPire admin to verify with documents (contract, registrar letter, meeting record). Admins are notified right away by Telegram and email.',
+    open: 'Request manual verification', ref: 'Reference document', refHelp: 'e.g. Contract no. …, registrar confirmation dated …',
+    note: 'Note for the admin', contact: 'Contact (phone/Telegram)', send: 'Send request', cancel: 'Cancel request', sent: 'Request sent, waiting for admin review',
+    PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled', decision: 'Response',
+  },
+};
+/** One click: ask NoosPire to verify this asset. A NoosPire admin reviews it; nothing is scanned before that. */
+export const canAskVerify = (type: string, status?: string) => ['DOMAIN', 'SUBDOMAIN', 'WEB', 'API'].includes(type) && status !== 'VERIFIED' && status !== 'INHERITED';
+export function AskVerifyButton({ assetId, pending, onSent }: { assetId: string; pending: boolean; onSent: () => void }) {
+  const { lang, errorText } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const en = lang === 'en';
+  if (pending) return <Pill tone="wait">{en ? 'Waiting for NoosPire' : 'Chờ NoosPire duyệt'}</Pill>;
+  const send = async () => {
+    setBusy(true);
+    try { await api(`/orgs/${org.orgId}/ownership/manual-requests`, { body: { asset_id: assetId } }); toast(en ? 'Sent to the NoosPire admin' : 'Đã gửi tới admin NoosPire'); onSent(); }
+    catch (ex) { toast(errorText(ex), 'bad'); } finally { setBusy(false); }
+  };
+  return <Button size="sm" icon="shield" busy={busy} onClick={(e) => { e.stopPropagation(); void send(); }}>{en ? 'Verify via NoosPire' : 'Nhờ NoosPire xác minh'}</Button>;
+}
+
+const MR_TONE: Record<string, Tone> = { PENDING: 'wait', APPROVED: 'ok', REJECTED: 'bad', CANCELLED: 'neutral' };
+
+function ManualRequest({ assetId, verified, canManage }: { assetId: string; verified: boolean; canManage: boolean }) {
+  const { lang, fmtDateTime, errorText } = useI18n();
+  const s = MR[lang === 'en' ? 'en' : 'vi'];
+  const org = useOrg();
+  const toast = useToast();
+  const q = useQuery<{ items: ManualReq[] }>(`/orgs/${org.orgId}/ownership/manual-requests`);
+  const [open, setOpen] = useState(false);
+  const [ref, setRef] = useState('');
+  const [note, setNote] = useState('');
+  const [contact, setContact] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const mine = (q.data?.items ?? []).filter((r) => r.asset_id === assetId).slice(0, 3);
+  const pending = mine.some((r) => r.status === 'PENDING');
+  if (verified && !mine.length) return null;
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      await api(`/orgs/${org.orgId}/ownership/manual-requests`, { body: { asset_id: assetId, reference: ref.trim(), note: note.trim() || undefined, contact: contact.trim() || undefined } });
+      toast(s.sent); setOpen(false); setRef(''); setNote(''); setContact(''); q.reload();
+    } catch (ex) { setErr(ex); } finally { setBusy(false); }
+  };
+  const cancel = async (id: string) => {
+    try { await api(`/orgs/${org.orgId}/ownership/manual-requests/${id}/cancel`, { body: {} }); q.reload(); } catch (ex) { toast(errorText(ex), 'bad'); }
+  };
+  return (
+    <div className="stack-sm" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+      <strong className="small">{s.title}</strong>
+      {!verified ? <p className="small faint" style={{ margin: 0 }}>{s.lede}</p> : null}
+      {mine.map((r) => (
+        <div key={r.id} className="small">
+          <Pill tone={MR_TONE[r.status] ?? 'neutral'}>{s[r.status as keyof typeof s] ?? r.status}</Pill> <span className="faint">{fmtDateTime(r.created_at)} · {r.reference}</span>
+          {r.decision_note ? <div className="faint">{s.decision}: {r.decision_note}</div> : null}
+          {r.status === 'PENDING' && canManage ? <div style={{ marginTop: 4 }}><ConfirmButton icon="x" onConfirm={() => cancel(r.id)}>{s.cancel}</ConfirmButton></div> : null}
+        </div>
+      ))}
+      {canManage && !verified && !pending && !open ? <div><Button size="sm" icon="inbox" onClick={() => setOpen(true)}>{s.open}</Button></div> : null}
+      {open ? (
+        <form className="stack" onSubmit={send}>
+          <F label={s.ref} help={s.refHelp}>{(id) => <input id={id} className="input" required minLength={3} maxLength={300} value={ref} onChange={(e) => setRef(e.target.value)} />}</F>
+          <F label={s.note} optional>{(id) => <textarea id={id} className="textarea" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}</F>
+          <F label={s.contact} optional>{(id) => <input id={id} className="input" maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />}</F>
+          <FormError error={err} />
+          <div className="btn-row">
+            <Button variant="ghost" onClick={() => setOpen(false)}>{lang === 'en' ? 'Cancel' : 'Huỷ'}</Button>
+            <Button variant="primary" type="submit" busy={busy} disabled={ref.trim().length < 3}>{s.send}</Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
   );
 }
 
@@ -330,6 +419,7 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
   const org = useOrg();
   const toast = useToast();
   const can = useCan();
+  const href = useOrgHref();
   const [page, setPage] = useState(1);
   const q = useQuery<Page<PendingAsset>>(`/orgs/${org.orgId}/scope/pending${qs({ parent_asset_id: parentId, project_id: org.projectId, page, size: 100 })}`);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -374,7 +464,7 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
                           <input type="checkbox" checked={sel.has(x.id)} disabled={!can('scope.approve')} onChange={() => toggle(x.id)} aria-label={x.identifier} />
                         </label>
                       </td>
-                      <td className="mono">{x.identifier}</td>
+                      <td className="mono scope-name"><Link to={href(`assets/${x.id}`)} onClick={(e) => e.stopPropagation()}>{x.identifier}</Link></td>
                       {parentId ? null : <td className="hide-sm mono faint">{x.parent_identifier ?? '—'}</td>}
                       <td>{tx('exp', x.exposure)}</td>
                       <td className="hide-sm faint small">{fmtRelative(x.discovered_at)}</td>
@@ -389,12 +479,53 @@ export function ScopeList({ parentId, onDecided }: { parentId?: string; onDecide
       </Loadable>
       <FormError error={err} />
       {can('scope.approve') && items.length ? (
-        <div className="btn-row">
+        <div className="btn-row scope-bar">
           <Button variant="primary" icon="check" disabled={!sel.size} busy={busy === 'IN_SCOPE'} onClick={() => decide('IN_SCOPE')}>{t('scope.approve', { n: sel.size })}</Button>
           <Button icon="x" disabled={!sel.size} busy={busy === 'OUT_OF_SCOPE'} onClick={() => decide('OUT_OF_SCOPE')}>{t('scope.reject', { n: sel.size })}</Button>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Approve or exclude one asset from its own page; a decision already made can be changed. */
+export function ScopeDecision({ asset, deadDns, onDecided }: { asset: OwnershipAssetInfo; deadDns?: boolean; onDecided: () => void }) {
+  const { t, lang, errorText } = useI18n();
+  const org = useOrg();
+  const toast = useToast();
+  const can = useCan();
+  const [busy, setBusy] = useState('');
+  const vi = lang !== 'en';
+  const s = asset.scope_status || 'IN_SCOPE';
+  if (asset.archived_at || !can('scope.approve')) return null;
+  const decide = async (decision: 'IN_SCOPE' | 'OUT_OF_SCOPE') => {
+    setBusy(decision);
+    try {
+      await api(`/orgs/${org.orgId}/scope/decide`, { body: { asset_ids: [asset.id], decision } });
+      toast(t('scope.done', { n: 1 })); onDecided();
+    } catch (e) { toast(errorText(e), 'bad'); } finally { setBusy(''); }
+  };
+  const approve = vi ? 'Duyệt vào phạm vi' : 'Approve into scope';
+  const reject = vi ? 'Loại khỏi phạm vi' : 'Exclude from scope';
+  return (
+    <Frame title={t('scope.title')} actions={<ScopePill status={s} />}>
+      <div className="stack">
+        {s === 'IN_SCOPE' ? <p className="small muted" style={{ margin: 0 }}>{vi ? 'NoosPire được phép kiểm tra tài sản này.' : 'NoosPire may test this asset.'}</p>
+          : <p className="small muted" style={{ margin: 0 }}>{t('scope.explain')}</p>}
+        {deadDns && s !== 'IN_SCOPE' ? <Notice icon="info">{vi
+          ? 'Lúc tìm thấy, tên miền này chưa trỏ tới máy chủ nào. Vẫn duyệt được, nhưng chưa có gì để quét cho tới khi nó hoạt động.'
+          : 'When found, this name did not point to any server. You can approve it, but there is nothing to scan until it does.'}</Notice> : null}
+        <div className="btn-row">
+          {s === 'PENDING_APPROVAL' ? (
+            <>
+              <Button variant="primary" icon="check" disabled={!!busy} busy={busy === 'IN_SCOPE'} onClick={() => decide('IN_SCOPE')}>{approve}</Button>
+              <Button icon="x" disabled={!!busy} busy={busy === 'OUT_OF_SCOPE'} onClick={() => decide('OUT_OF_SCOPE')}>{reject}</Button>
+            </>
+          ) : s === 'OUT_OF_SCOPE' ? <ConfirmButton icon="check" busy={!!busy} onConfirm={() => decide('IN_SCOPE')}>{approve}</ConfirmButton>
+            : <ConfirmButton icon="x" busy={!!busy} onConfirm={() => decide('OUT_OF_SCOPE')}>{reject}</ConfirmButton>}
+        </div>
+      </div>
+    </Frame>
   );
 }
 

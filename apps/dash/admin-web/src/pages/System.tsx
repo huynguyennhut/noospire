@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Button, Empty, Frame, Loadable, PageHead, Pill, useDocTitle } from '../components/ui';
 import { EnvBadge } from '../components/admin';
+import { DispatcherHealthFrame } from '../components/DispatcherHealth'; // S5
 import { useI18n } from '../i18n';
 import { useQuery } from '../lib/api';
 import { idOf, nameOf, truthy, type SystemInfo } from '../lib/types';
@@ -95,6 +96,8 @@ export function SystemPage() {
                   )}
                 </Frame>
               </div>
+
+              <DispatcherHealthFrame h={d.notifications} />
 
               <Frame title={t('sys.tables')} flush>
                 {tables.length === 0 ? <Empty icon="server" title={t('common.none')} /> : (

@@ -4,6 +4,29 @@
 > with the Cloudflare account and environment confirmed. Agents prepare changes and these
 > steps; they do not run `wrangler deploy`, remote migrations or DNS/account changes.
 
+## Current deployment (2026-12-11)
+
+| App | Config | Worker | URL |
+| --- | --- | --- | --- |
+| Tenant app | `wrangler.proxy-dash.jsonc` | `dash` | https://dash.noospire.workers.dev |
+| Admin plane | `wrangler.proxy-admin.jsonc` | `admin` | https://admin.noospire.workers.dev |
+
+These run in NoosPire's own Cloudflare account (subdomain `noospire`), pinned by `account_id` in both configs. The API and
+data are on the owner's machine: see [APP_HOST.md](APP_HOST.md). Deploy with `npm run deploy:production` and
+`npm run deploy:admin:production`; each Worker needs the secret `ORIGIN_KEY` (same value as in `~/.config/noospire/app.env`).
+
+**Never remove `account_id`.** The NoosGuard account (subdomain `noosguard`) has its own Workers named `dash` and `admin`,
+and a deploy there would overwrite them. Passkeys are bound to the host name, so ones made on the old host do not work here.
+
+The scanner runner calls the dash address. To recreate it, from the repository root:
+`NOOSPIRE_CONTROL_URL=https://dash.noospire.workers.dev docker compose -f runner/docker-compose.yml up -d --no-build --no-deps runner`
+
+The old addresses (`noospire-dash` and `noospire-admin` in the NoosGuard account) redirect here with a 308, from
+`wrangler.redirect-dash.jsonc` and `wrangler.redirect-admin.jsonc`. To change them, log wrangler in to the NoosGuard account.
+Before the redirect they ran versions `b1acca3b-60ee-4637-be6e-64b609da8b2e` (dash) and `be3c23a9-2325-4b6e-b823-977a30af70c8` (admin).
+
+Everything below is history from when NoosPire shared the NoosGuard account. Its addresses, names and steps are out of date.
+
 ## Targets (decided by the owner, 2026-12-08)
 The logged-in Cloudflare account's workers.dev subdomain is **`noosguard`**. It already runs
 NoosGuard Workers named **`dash`** and **`admin`** — **never deploy Noospire under the names
@@ -24,6 +47,23 @@ npx wrangler deployments list --env production          # run per config; confir
 ```
 Both Workers bind the **same** D1 database and R2 bucket per environment (the admin plane
 reads tenant metadata and counts; it never reads finding evidence, report files or tokens).
+
+## One environment (2026-12-10)
+Staging is merged away: `noospire-dash` + `noospire-admin` with D1 **`noospire-dash-prod`** are the only deployment.
+Ignore the staging steps below; they are history. Test locally (`npm run dev`, vitest) before deploying.
+
+The config briefly bound production to `noospire-dash-staging` (2026-12-10 04:41 UTC), which hid the real data. Do not
+point production at that database again. Release of the rewritten bot, in order:
+1. `wrangler d1 export` both databases to `.wrangler/backups/`.
+2. `wrangler d1 migrations apply DB --remote --env production` (0020, indexes only).
+3. `DATA_KEY_SHARED`: the same new random 32-byte base64 secret on both Workers (`wrangler secret put`).
+4. `npm run deploy:production`, `npm run deploy:admin:production`.
+   Released 2026-12-10 with 0020–0022; the bot now runs on the owner's machine, see BOT_HOST.md.
+5. Admin → Bot → set up (or wait ≤ 15 min): the webhook moves to production by itself.
+6. Remove the staging Workers once production is confirmed; keep the staging D1 until its export is verified.
+
+Rollback: `wrangler rollback` per Worker. Code older than this release needs `TELEGRAM_WEBHOOK_SECRET` as the webhook
+secret, so re-run `setWebhook` with that value after rolling back.
 
 ## 0. Prerequisites (owner, once)
 ```bash
@@ -171,3 +211,117 @@ approval (check the name first: it must be `noospire-admin`, never `admin`).
   `~/.config/noospire/{staging,production}-admin.txt` (mode 600).
 - Staging smoke: `scripts/smoke-staging.py` → 32/32 (uses the synthetic tenant in `~/.config/noospire/staging-smoke-tenant.txt`).
 - Production checks: health, admin login + MFA gate, OAuth providers disabled (no client ids). No data created.
+
+### 2026-12-09 — S5–S7 + Telegram bot to production
+- Production D1 backed up (`.wrangler/backups/prod-before-0010-*.sql`, local, gitignored), then migrations 0010–0013 applied.
+- `noospire-dash` + `noospire-admin` deployed (staging first; staging smoke 32/32).
+- Secrets: tenant has `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `DATA_KEY`.
+  The **admin** Worker also needs `TELEGRAM_BOT_TOKEN` (admin "bind chat" test-send); added to staging + production.
+- @noospirebot webhook → `https://noospire-dash.noosguard.workers.dev/api/integrations/telegram/webhook` with
+  `secret_token` (allowed_updates: message, callback_query). Staging shares the bot, so it has no webhook.
+- Empire chat bound to the Empire org owner via `POST /api/admin/notifications/orgs/:id/telegram` (user binding +
+  personal channel, min severity MEDIUM).
+- Rollback: redeploy the previous Worker version (`wrangler rollback --env production`); migrations 0010–0013 are additive.
+
+## 2026-12-09 — 0014: unified sign-in, bot access keys, bot news/engines, pentest-format technical report
+
+- Staging: migration 0014 applied, both Workers deployed, `scripts/smoke-staging.py` 32/32.
+- Production: D1 backed up to `.wrangler/backups/prod-before-0014-20261209-0505.sql` (local, gitignored), 0014 applied,
+  `npm run deploy:production` and `npm run deploy:admin:production`.
+- Account unification (owner request): the existing SUPERADMIN user (which holds the enrolled admin TOTP; the secret is
+  AAD-bound to the user id, so the user was kept) was renamed to the owner's email with a new password, given OWNER in the
+  Empire org, and the Empire Telegram chat + personal channel were rebound to it. The former Empire owner user was
+  disabled (not deleted) and all sessions of both users revoked. Credentials live only in `~/.config/noospire/production-admin.txt`.
+- Empire bot key issued from the admin plane and activated from the dash (key never stored in plaintext); bot command
+  menu registered via `POST /api/admin/bot/telegram/setup` (14 commands, VI + EN).
+- Rollback: redeploy the previous Worker versions (`wrangler rollback`), restore the backup above for data. 0014 only adds
+  tables (`sso_handoffs`, `org_bot_access`, `tg_ephemeral`); note that with the new code an org without an ACTIVE
+  `org_bot_access` row only gets the free bot commands (start/help/link/unlink/org/lang).
+
+## 2026-12-09 — 0015/0016: scan-all, auto-scan, news auto-check, bot key in Telegram, vulnerability report, bot fleet
+
+- Staging: 0015 + 0016 applied, both Workers deployed, smoke 32/32. Production: D1 backed up before each migration
+  (`.wrangler/backups/prod-before-0015-20261209-0537.sql`, `prod-before-0016-20261209-0544.sql`), migrations applied,
+  both Workers deployed.
+- Empire configuration (owner request): `max_scans_per_day` 20 → 120 (admin plan/limits, audited), automation
+  `QUICK` every 6 h over all verified in-scope assets (14) + security-news auto check; bot command menu re-registered (17).
+- 0015 tables: `scan_batches`, `org_automation`. 0016: `tg_updates` (webhook de-duplication, purged after 2 days).
+- Rollback: `wrangler rollback` for both Workers; to stop automation without a deploy:
+  `UPDATE org_automation SET scan_enabled = 0, news_enabled = 0;` and cancel batches with
+  `UPDATE scan_batches SET status='CANCELLED', pending='[]' WHERE status IN ('QUEUED','RUNNING');`.
+
+## 2026-12-09 — 0017: platform operations
+
+- Staging + production: 0017 applied (prod backup `.wrangler/backups/prod-before-0017-20261209-0606.sql`), both Workers
+  deployed with `placement.mode = "smart"` (runs next to D1 in APAC). Staging smoke 32/32.
+- New: `platform_settings` (AI key / mail provider, secrets AES-GCM with DATA_KEY), `ownership_requests` (manual
+  verification → SUPERADMIN approval = ADMIN_ATTESTATION), `bot_broadcasts`, `tg_updates.kind/ms/ok` (bot request log).
+- Rollback: `wrangler rollback` per Worker; remove smart placement by deleting the `placement` key and redeploying;
+  clear stored settings with `DELETE FROM platform_settings;` (falls back to Worker secrets/vars).
+
+## 2026-12-09 — 0018: multiple bot keys, bot request log, latency, wording
+
+- Prod backup `.wrangler/backups/prod-before-0018-20261209-0637.sql`; 0018 applied on staging + production; both Workers
+  deployed; staging smoke 32/32; bot command menu re-registered (wording "doanh nghiệp").
+- `bot_keys` replaces `org_bot_access` (rows copied; old table kept, no longer written). Empire's key → `bk_dzvtky64` "Key chính Empire".
+- Bot latency: button tokens are written in one D1 batch before the message is sent (`lib/telegram/pending.ts`); the public-DNS
+  check for api.telegram.org is cached 5 min per isolate; independent reads run in parallel.
+- Webhook: an update whose first attempt never finished is processed again on a Telegram retry after 95 s (0018).
+- Rollback: `wrangler rollback`; bot gating reads `bot_keys` only — to roll back code to 0017 the old `org_bot_access` rows are still there.
+
+
+## 2026-12-09 — 0019: live scan progress and durable report delivery
+
+Owner approval: “Triển khai đi” after review of the implemented scan/report changes.
+Deployment used the existing Cloudflare account `e690ba080719b5b1106a4bce49518fc7`,
+with the tenant Worker names below; neither NoosGuard Worker (`dash` / `admin`) was
+changed. Only the Noospire tenant Worker required a release; the admin Worker was
+left at its existing version and its health was verified.
+
+| Environment | Worker version | Migration |
+| --- | --- | --- |
+| staging | `ac2da7c2-45c0-4516-9899-e028cbf7647c` | `0019_report_delivery.sql` applied |
+| production | `c64ca66d-343f-470d-9ffa-dea1623b3ed8` | `0019_report_delivery.sql` applied |
+
+Production URL: https://noospire-dash.noosguard.workers.dev . Existing minute and
+15-minute cron triggers were preserved. The Telegram webhook was not reconfigured.
+Wrangler 4.171.1 was run with the already installed Node 26.13.1; no dependencies or
+lockfiles were upgraded. Static assets were unchanged (Wrangler uploaded no new
+asset files). Production Worker startup measured 150 ms during deployment.
+
+Backups: `.wrangler/backups/bot-report-release-20261209T015610Z/` (gitignored,
+private directory; SQL files mode 0600). Both SQL exports were restored into an
+in-memory SQLite database and returned `PRAGMA quick_check = ok` before migration.
+Production export SHA-256:
+`ad50e028718c9425f8505385817ed7476f90faaac2ea3f93df6a7b4ccb991972`.
+Post-migration D1 `foreign_key_check`: zero errors. Existing counts were preserved:
+76 assets, 201 findings, 52 scan runs and 5 reports before the report smoke test.
+
+Verification:
+- Staging existing smoke workflow: **32/32 PASS**.
+- Staging scoped-report checks: **19/19 PASS**, including an unverified synthetic
+  asset, PDF generation/download, exact asset filter persistence, archive and logout.
+  The initial run found no active smoke asset; the explicit synthetic fixture
+  resolved that fixture gap. No scan passed the ownership gate.
+- Production authenticated checks: **16/16 PASS**, including health, anonymous
+  rejection, owner login, scoped API reads, real asset-scoped PDF export/download
+  (45,386 bytes, valid PDF header), exact asset filter persistence and logout.
+  Report ID: `rpt_4tax2iu75ky3ws4i6cc4` (one new stored report).
+- Cloudflare deployment listing confirmed the production version above serves
+  100% of traffic (deployed at `2026-12-09T01:59:36Z`). The scheduled-job heartbeat
+  after deployment completed at `2026-12-09T02:00:56Z` with `ok = 1`.
+- A 55-second production tail ending at `2026-12-09T02:04:09Z` observed five
+  invocations, including the minute cron: all outcomes `ok`, zero exceptions and
+  zero error-level log entries. Only sanitized event counts were saved in the
+  private backup directory (`production-tail-summary.json`). This observation
+  confirms invocation health, not delivery of a newly queued Telegram report.
+- No real scan was started and no synthetic Telegram command/message was sent.
+  Automatic Telegram delivery on a new live scan remains distinct from the
+  confirmed production HTTP PDF generation and the isolated bot regression tests.
+
+Code rollback (schema remains additive): production prior version
+`bc0dfd98-4a21-47bd-92f7-58c3a0164369`; staging prior version
+`0ea4b027-e732-424d-9bea-f399d909aef5`. Use `wrangler rollback <version-id> --env
+<environment>` from `apps/dash` with the appropriate installed Node runtime. Keep
+the new table/column and saved report files; an SQL restore is not required for a
+code rollback and must not be performed as a routine rollback step.

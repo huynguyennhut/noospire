@@ -1,4 +1,4 @@
-"""Noosforge Sentinel Multi-Format Zero-Fabrication Report Generation Engine.
+"""Noospire Sentinel Multi-Format Zero-Fabrication Report Generation Engine.
 
 Generates audit-grade Technical Security Assessment and Executive Summary
 reports in JSON, HTML, and vector PDF formats strictly derived 1:1 from
@@ -129,8 +129,8 @@ class SentinelReportExport(BaseModel):
     report_type: str  # "technical" | "executive"
     target_scope: str
     generated_at: str
-    organization: str = "Noosforge Sentinel Enterprise Customer"
-    assessor: str = "Noosforge Sentinel Security Orchestrator"
+    organization: str = "Noospire Sentinel Enterprise Customer"
+    assessor: str = "Noospire Sentinel Security Orchestrator"
     risk_summary: RiskSummaryExport
     findings: List[FindingExport] = Field(default_factory=list)
     coverage_gaps: List[CoverageGapExport] = Field(default_factory=list)

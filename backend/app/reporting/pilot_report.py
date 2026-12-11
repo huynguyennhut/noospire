@@ -242,7 +242,7 @@ def render_pdf(snap: dict, snap_sha: str) -> bytes:
     buf = io.BytesIO()
     document = SimpleDocTemplate(buf, pagesize=A4, leftMargin=40, rightMargin=40,
                                  topMargin=45, bottomMargin=45, invariant=1,
-                                 title=txt(snap["title"]), author="NOOSFORGE")
+                                 title=txt(snap["title"]), author="NOOSPIRE")
     story = []
 
     def line(s: str, size: int = 9, gap: int = 13):
@@ -307,7 +307,7 @@ def render_pdf(snap: dict, snap_sha: str) -> bytes:
     def page_number(canvas, doc):
         canvas.saveState()
         canvas.setFont(font, 7)
-        canvas.drawRightString(A4[0] - 40, 25, f"NOOSFORGE · {doc.page}")
+        canvas.drawRightString(A4[0] - 40, 25, f"NOOSPIRE · {doc.page}")
         canvas.restoreState()
 
     document.build(story, onFirstPage=page_number, onLaterPages=page_number)

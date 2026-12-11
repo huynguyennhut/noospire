@@ -54,6 +54,7 @@ export function OverviewPage() {
           const stale = !jobsAt || Date.now() - new Date(jobsAt).getTime() > 2 * 3600_000;
           return (
             <div className="stack-lg">
+              {d.ops ? <OpsStripView o={d.ops} /> : null}
               <div className="strip" role="group" aria-label={t('ov.title')}>
                 <div className="strip-item strip-wide">
                   <span className="strip-label">{t('ov.orgs')}</span>
@@ -156,5 +157,48 @@ export function OverviewPage() {
       </Loadable>
       {act.dialog}
     </>
+  );
+}
+
+/* 0017 — operations strip: what needs attention across scans, bot, mail, AI and the manual-verification queue. */
+function OpsStripView({ o }: { o: import('../lib/types').OpsStrip }) {
+  const { lang, fmtNumber, fmtRelative } = useI18n();
+  const vi = lang !== 'en';
+  const ms = (v: number | null | undefined) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
+  const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
+  const failedScans = (o.scans_24h.FAILED ?? 0) + (o.scans_24h.TIMED_OUT ?? 0);
+  return (
+    <div className="strip" role="group" aria-label={vi ? 'Vận hành' : 'Operations'}>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'Yêu cầu xác minh' : 'Verification requests'}</span>
+        <Link className={'strip-value' + (o.ownership_requests_pending ? ' bad' : '')} to="/requests">{fmtNumber(o.ownership_requests_pending)}</Link>
+        <span className="kpi-sub">{vi ? 'đang chờ duyệt' : 'pending review'}</span>
+      </div>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'Lượt quét 24h' : 'Scans 24h'}</span>
+        <span className="strip-value">{fmtNumber(sum(o.scans_24h))}</span>
+        <span className="kpi-sub">{vi ? 'thành công' : 'succeeded'} {fmtNumber(o.scans_24h.SUCCEEDED ?? 0)}{failedScans ? <> · <b className="bad">{fmtNumber(failedScans)} {vi ? 'lỗi' : 'failed'}</b></> : null}</span>
+      </div>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'Tự động quét' : 'Auto-scan'}</span>
+        <span className="strip-value">{fmtNumber(o.automation?.orgs ?? 0)}</span>
+        <span className="kpi-sub">{o.automation?.next_scan_at ? `${vi ? 'lần tới' : 'next'} ${fmtRelative(o.automation.next_scan_at)}` : '—'}</span>
+      </div>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'Bot (24h)' : 'Bot (24h)'}</span>
+        <Link className="strip-value" to="/bot">{fmtNumber(o.bot.n)}</Link>
+        <span className="kpi-sub">p50 {ms(o.bot.p50_ms)} · p95 <span className={(o.bot.p95_ms ?? 0) > 3000 ? 'bad' : ''}>{ms(o.bot.p95_ms)}</span>{o.bot.errors ? <> · <b className="bad">{o.bot.errors} {vi ? 'lỗi' : 'errors'}</b></> : null}</span>
+      </div>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'Mail 7 ngày' : 'Mail 7d'}</span>
+        <Link className="strip-value" to="/mail-outbox">{fmtNumber(sum(o.mail_7d))}</Link>
+        <span className="kpi-sub">{vi ? 'đã gửi' : 'sent'} {fmtNumber(o.mail_7d.SENT ?? 0)} · {vi ? 'chờ' : 'queued'} {fmtNumber(o.mail_7d.QUEUED ?? 0)}{o.mail_7d.FAILED ? <> · <b className="bad">{fmtNumber(o.mail_7d.FAILED)} {vi ? 'lỗi' : 'failed'}</b></> : null}</span>
+      </div>
+      <div className="strip-item">
+        <span className="strip-label">{vi ? 'AI tháng này' : 'AI this month'}</span>
+        <Link className="strip-value" to="/platform">{fmtNumber(o.ai_month?.calls ?? 0)}</Link>
+        <span className="kpi-sub">{fmtNumber(o.ai_month?.tokens ?? 0)} tokens{o.ai_month?.failed ? <> · <b className="bad">{o.ai_month.failed} {vi ? 'lỗi' : 'failed'}</b></> : null}</span>
+      </div>
+    </div>
   );
 }

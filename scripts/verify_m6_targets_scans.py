@@ -1,5 +1,5 @@
 """
-NOOSFORGE Security Intelligence — Milestone 6 Empirical Verifier:
+NOOSPIRE Security Intelligence — Milestone 6 Empirical Verifier:
 Targets Management State Flows, Scan Center Profiles, & Live Scanning HUD.
 
 Executes standalone empirical verification against the running application contracts:

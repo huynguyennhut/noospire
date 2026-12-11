@@ -436,7 +436,7 @@ def test_frontend_logo_and_brand_contract():
     shell_path = REPO_ROOT / "frontend" / "src" / "components" / "layout" / "Shell.tsx"
     assert shell_path.is_file(), f"Shell component missing at {shell_path}"
     shell_content = shell_path.read_text(encoding="utf-8")
-    assert "NOOSFORGE" in shell_content, "NOOSFORGE brand presentation missing in Shell.tsx"
+    assert "NOOSPIRE" in shell_content, "NOOSPIRE brand presentation missing in Shell.tsx"
 
 
 # ============================================================================

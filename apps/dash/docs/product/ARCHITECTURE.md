@@ -13,7 +13,7 @@ Status legend: **[built]** implemented + tested locally · **[schema]** migratio
 ```
                      Internet users                                   Founder-admin
                           │                                                │
-            https://noospire-dash.noosguard.workers.dev     https://noospire-admin.noosguard.workers.dev
+            https://dash.noospire.workers.dev     https://admin.noospire.workers.dev
                           │                                                │
           ┌───────────────▼──────────────┐                ┌────────────────▼─────────────┐
           │ Dash Worker (Hono) [built]   │                │ Admin Worker (Hono) [built]  │

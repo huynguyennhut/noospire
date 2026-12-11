@@ -1,4 +1,4 @@
-# NoosPire Security Posture Index — methodology proposal (v0, not implemented)
+# NoosPire Security Posture Index — methodology (v1 implemented)
 
 > **Tóm tắt (VI)**
 > 1. Đây là đề xuất phương pháp, CHƯA được triển khai; chỉ số không phải bằng chứng hạ tầng an toàn.
@@ -7,8 +7,9 @@
 > 4. Hạng mục thiếu dữ liệu hoặc dữ liệu cũ hiển thị "Chưa đánh giá", không bao giờ được coi là "tốt"; độ phủ được hiển thị cạnh điểm.
 > 5. Mỗi lần tính lưu phiên bản phương pháp; đổi phương pháp không viết lại lịch sử.
 
-Status: **proposal**. No code computes this index yet (the shipped `worker/lib/priority.ts` ranks individual
-findings; it is not a posture score). Owner sign-off required before S4 implementation.
+Status: **v1 implemented** in `worker/lib/posture.ts` (S4). Sections 1–9 below are the methodology; the
+"v1 implementation" section lists every constant as shipped and the deviations. The index is **not proof of
+security** ("không phải bằng chứng an toàn"); this label is returned by the API and shown on every surface.
 
 ## 1. Purpose and non-purpose
 Purpose: give non-technical users a stable, explainable summary of *what NoosPire has observed* on their
@@ -96,5 +97,47 @@ Never "Secure".
 Unit tests for each rule (gate, diminishing returns, exclusions, renormalisation, stale → Not assessed); fixtures
 with known expected snapshots; review with 3–5 pilot users for comprehension before showing the number in Simple mode.
 
+## v1 implementation (S4)
+Code: `worker/lib/posture.ts` (`computePosture` is pure and deterministic: inputs are sorted by id before use,
+so the same data in any order yields an identical result). API: `GET /api/orgs/:orgId/posture`,
+`/posture/assets/:assetId`, `/posture/history`, `/posture/prefs` (see PLATFORM_API.md § S4).
+
+| Constant | Value |
+| --- | --- |
+| Weights | EMAIL 15, WEB_CONFIG 20, TLS 15, DNS 10, EXPOSURE 15, WEB_APP 15, API 5, SUPPLY_CHAIN 5 |
+| S(severity) | CRITICAL 40, HIGH 20, MEDIUM 8, LOW 2, INFO 0 |
+| C(confidence) | CONFIRMED 1.0, HIGH 0.9, MEDIUM 0.6, LOW 0.3, missing 0.6 |
+| E(exposure) | INTERNET 1.0, PARTNER 0.8, UNKNOWN 0.9, INTERNAL 0.6 |
+| K(kev) | 1.5 when `findings.kev = 1` |
+| Diminishing factor | 0.5 (p1 + 0.5 p2 + 0.25 p3 …, max 60 terms), category penalty cap 100 |
+| Gate | open CRITICAL with confidence HIGH/CONFIRMED caps the category at 40; aggregate ≤ lowest gated + 30 |
+| Coverage | category scored when ≥ 50 % of applicable assets assessed; aggregate needs ≥ 60 % of applicable weight |
+| Freshness (days) | EMAIL 30, TLS 30, SUPPLY_CHAIN 30, all others 14 |
+| Bands | ≥ 90 no_significant, ≥ 70 reasonable, ≥ 40 needs_work, else urgent (never "Secure") |
+
+Category engines: EMAIL email_security; WEB_CONFIG http_config, zap_baseline; TLS tls_scan; DNS dns_hygiene;
+EXPOSURE ct_discovery, leaked_infra; WEB_APP zap_baseline, nuclei_safe (and `intel_match` findings);
+SUPPLY_CHAIN successful imports. Applicable asset types: EMAIL/EXPOSURE DOMAIN; WEB_CONFIG/TLS/DNS/WEB_APP
+WEB, API, DOMAIN, SUBDOMAIN; API API; SUPPLY_CHAIN REPOSITORY, CONTAINER.
+
+Deviations and decisions:
+- **API category has no engine yet**: an org with API assets sees API as *Not assessed* (never scored).
+- Applicable assets must be IN_SCOPE and VERIFIED/INHERITED; REPOSITORY/CONTAINER need no ownership proof
+  (not network-scanned). Excluded assets are counted and shown (`excluded_assets`).
+- Intel product-only matches ("cần xác minh / needs verification") are INFO + LOW confidence → penalty 0.
+- Imported findings count only when their source health is not ERROR/LATE.
+- Snapshots: one immutable row per org per UTC day (`posture_snapshots`, written by the */15 cron step
+  `posture_snapshots`); history is hidden from project-scoped members (it is org-wide).
+- Next actions (Simple mode shows the first three in plain language): fix_critical, patch_kev, fix, run_scan,
+  verify_ownership. Simple mode hides CVSS/EPSS and the per-category arithmetic; Advanced shows weights,
+  coverage, gate state and top penalties. The mode is stored per user (`user_preferences.ui_mode`).
+
 ## Changelog
 - v0 (2026-12-08): proposal.
+- v1 (2026-12-09): implemented as above (S4).
+
+## Method v1.1 (2026-12-10)
+
+- An asset counts as assessed when its own host was assessed through another in-scope asset on the same host.
+- API is assessed by `zap_baseline` and `nuclei_safe`; their findings on an API asset count in API, not Web application.
+- Web application no longer applies to API assets. Scores from v1 and v1.1 are not directly comparable.

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from typing import Any, Dict, List, Sequence
 
@@ -28,27 +29,33 @@ from .base import Engine, JobContext, JobRejected, base_manifest
 
 ENGINE_ID = "nuclei_safe"
 NUCLEI_VERSION = "3.4.10"
-TEMPLATES_VERSION = "10.2.9"
+TEMPLATES_VERSION = "10.5.4"
 ALLOWED_TAGS = ("tech", "misconfig", "exposure", "ssl", "headers")
 DEFAULT_TAGS = ("tech", "misconfig", "exposure")
 DENY_TAGS = ("intrusive", "dos", "fuzz", "fuzzing", "dast", "bruteforce", "brute-force", "default-login",
              "sqli", "xss", "rce", "lfi", "rfi", "ssrf", "ssti", "xxe", "injection", "traversal", "oast",
              "oob", "interactsh", "takeover", "headless", "code", "file-upload", "deserialization",
              "auth-bypass", "unauth", "cve", "kev", "vkev", "osint", "token-spray", "creds-stuffing", "packet")
+# Checks for single CVEs that a person approved in NoosPire (job config ``cve_ids``). They come from a second curated
+# set (read-only GET/HEAD detection, still without every exploit class above except the bare cve/kev labels).
+CVE_LABELS = ("cve", "kev", "vkev")
+CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+MAX_CVES = 50
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 MAX_OUTPUT = 8 * 1024 * 1024
 
 MANIFEST = base_manifest(
     id=ENGINE_ID,
     name="Nuclei (curated non-intrusive templates)",
-    version=f"{NUCLEI_VERSION}+tpl{TEMPLATES_VERSION}+np1",
+    version=f"{NUCLEI_VERSION}+tpl{TEMPLATES_VERSION}+np2",
     category="WEB",
     tier="L1",
     capabilities=["template_scan", "tech_detect", "misconfig", "exposure"],
     asset_types=["WEB", "API"],
     config_schema={"type": "object", "additionalProperties": False, "properties": {
         "tags": {"type": "array", "items": {"enum": list(ALLOWED_TAGS)}},
-        "severity": {"type": "array", "items": {"enum": list(SEVERITIES)}}}},
+        "severity": {"type": "array", "items": {"enum": list(SEVERITIES)}},
+        "cve_ids": {"type": "array", "maxItems": MAX_CVES, "items": {"type": "string", "pattern": "^CVE-[0-9]{4}-[0-9]{4,7}$"}}}},
     timeout_s=900,
     rate_limit={"rps": 5, "max_requests": 3000},
     docs={"vi": "Nuclei với bộ mẫu được tuyển chọn không xâm nhập (nhận diện công nghệ, cấu hình sai, lộ lọt). "
@@ -76,6 +83,14 @@ class NucleiSafe(Engine):
     def templates_dir(self) -> str:
         return getattr(self.cfg, "nuclei_templates", None) or "/opt/nuclei-curated"
 
+    def cve_templates(self, ctx: JobContext) -> List[str]:
+        """Template files for the approved CVEs that exist in the curated CVE set; unknown ones are a coverage gap."""
+        ids = ctx.job.config.get("cve_ids") or []
+        if not isinstance(ids, list) or len(ids) > MAX_CVES or not all(isinstance(i, str) and CVE_RE.match(i) for i in ids):
+            raise JobRejected("config_not_allowed", "cve_ids must be CVE identifiers")
+        root = self.templates_dir().rstrip("/") + "-cve"
+        return [f for f in (os.path.join(root, f"{i}.yaml") for i in dict.fromkeys(ids)) if os.path.isfile(f)]
+
     def available(self) -> bool:
         # Only a curated (target-only) template set is acceptable; see nuclei_curate.py.
         return bool(shutil.which("nuclei")) and os.path.isfile(os.path.join(self.templates_dir(), "CURATED.txt"))
@@ -93,6 +108,13 @@ class NucleiSafe(Engine):
         if not ctx.lab_mode:
             argv.append("-lna")
         return argv
+
+    def cve_argv(self, ctx: JobContext, out: str, files: Sequence[str]) -> List[str]:
+        argv = self.argv(ctx, out)
+        i = argv.index("-t")
+        j = argv.index("-severity")
+        etags = ",".join(t for t in DENY_TAGS if t not in CVE_LABELS)
+        return argv[:i] + ["-t", ",".join(files), "-etags", etags] + argv[j:]
 
     async def run(self, ctx: JobContext) -> Dict[str, Any]:
         if not self.available():
@@ -116,6 +138,26 @@ class NucleiSafe(Engine):
         ctx.policy.revalidate()
         if res.returncode not in (0,) and not res.timed_out:
             return build_result("FAILED", [], {**summary, "error": "nuclei_failed"})
+        approved = ctx.job.config.get("cve_ids") or []
+        files = self.cve_templates(ctx)
+        cve_raw = b""
+        if approved:
+            summary["cve_requested"] = list(approved)
+            summary["cve_checked"] = [os.path.basename(f)[:-5] for f in files]
+        if files and not res.timed_out:
+            cve_out = os.path.join(ctx.workdir, "nuclei-cve.jsonl")
+            cres = await run_tool(self.cve_argv(ctx, cve_out, files), timeout_s=300, cwd=ctx.workdir,
+                                  env=tool_env(home, {"DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD": "true"}),
+                                  memory_limit_mb=8192, stdout_cap=1024 * 1024, stderr_cap=1024 * 1024)
+            ctx.policy.revalidate()
+            if cres.returncode != 0 or cres.timed_out:
+                summary["cve_checked"] = []
+                summary["incomplete"] = True
+            try:
+                with open(cve_out, "rb") as fh:
+                    cve_raw = fh.read(MAX_OUTPUT)
+            except OSError:
+                pass
         try:
             with open(out, "rb") as fh:
                 raw = fh.read(MAX_OUTPUT + 1)
@@ -124,6 +166,8 @@ class NucleiSafe(Engine):
         if len(raw) > MAX_OUTPUT:
             return build_result("FAILED", [], {**summary, "error": "output_too_large"})
         findings = parse_jsonl(raw, ctx, summary)
+        if cve_raw:
+            findings += parse_jsonl(cve_raw, ctx, {}, [t for t in DENY_TAGS if t not in CVE_LABELS])
         if b"skipped" in res.stderr.lower() or b"unresponsive" in res.stderr.lower():
             summary["coverage_gaps"] = {"host": "nuclei marked the host unresponsive (max host errors); "
                                                 "remaining templates were skipped"}
@@ -136,7 +180,8 @@ class NucleiSafe(Engine):
         return build_result(status, findings, summary)
 
 
-def parse_jsonl(raw: bytes, ctx: JobContext, summary: Dict[str, Any]) -> List[Dict[str, Any]]:
+def parse_jsonl(raw: bytes, ctx: JobContext, summary: Dict[str, Any],
+                deny: Sequence[str] = DENY_TAGS) -> List[Dict[str, Any]]:
     out, dropped, bad = [], 0, 0
     for line in raw.splitlines():
         try:
@@ -147,7 +192,7 @@ def parse_jsonl(raw: bytes, ctx: JobContext, summary: Dict[str, Any]) -> List[Di
         info = row.get("info") or {}
         tags = set(info.get("tags") or []) if isinstance(info.get("tags"), list) else set(
             str(info.get("tags") or "").split(","))
-        if tags & set(DENY_TAGS):
+        if tags & set(deny):
             dropped += 1  # belt and braces: never report a denied-template result
             continue
         loc = str(row.get("matched-at") or row.get("url") or row.get("host") or "")

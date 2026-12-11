@@ -8,6 +8,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.ssrf import SSRFProtector
 from backend.app.models.asset import Asset
 from backend.app.models.baseline import BaselineException
 from backend.app.models.checklist import ChecklistResultState
@@ -81,10 +82,16 @@ class FilePolicyEngine:
         tested_paths = []
         valid_media_found = []
 
-        async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
-            for path in self.EDUCATIONAL_MEDIA_PATHS:
-                target_url = urljoin(base_url, path)
-                try:
+        for path in self.EDUCATIONAL_MEDIA_PATHS:
+            target_url = urljoin(base_url, path)
+            try:
+                # Use SSRF-validated client with strict TLS verification
+                async with SSRFProtector.create_safe_client(
+                    target_url=target_url,
+                    allow_private=False,
+                    timeout=self.timeout,
+                    verify_tls=True,
+                ) as client:
                     resp = await client.get(target_url)
                     tested_paths.append({"url": target_url, "status": resp.status_code})
                     # Acceptable for educational media: 200 with PDF/document content, or 404 cleanly handled
@@ -95,8 +102,8 @@ class FilePolicyEngine:
                             "content_type": content_type,
                             "bytes": len(resp.content),
                         })
-                except Exception as exc:
-                    tested_paths.append({"url": target_url, "error": str(exc)})
+            except Exception as exc:
+                tested_paths.append({"url": target_url, "error": str(exc)})
 
         duration_ms = int((time.perf_counter() - start_time) * 1000)
 
@@ -144,10 +151,16 @@ class FilePolicyEngine:
             "DATABASE_URL",
         ]
 
-        async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
-            for path in self.FORBIDDEN_SENSITIVE_PATHS:
-                target_url = urljoin(base_url, path)
-                try:
+        for path in self.FORBIDDEN_SENSITIVE_PATHS:
+            target_url = urljoin(base_url, path)
+            try:
+                # Use SSRF-validated client with strict TLS verification
+                async with SSRFProtector.create_safe_client(
+                    target_url=target_url,
+                    allow_private=False,
+                    timeout=self.timeout,
+                    verify_tls=True,
+                ) as client:
                     resp = await client.get(target_url)
                     tested_paths.append({"url": target_url, "status": resp.status_code})
 
@@ -162,8 +175,8 @@ class FilePolicyEngine:
                                 "size_bytes": len(resp.content),
                                 "snippet": content_sample[:200],
                             })
-                except Exception as exc:
-                    tested_paths.append({"url": target_url, "error": str(exc)})
+            except Exception as exc:
+                tested_paths.append({"url": target_url, "error": str(exc)})
 
         duration_ms = int((time.perf_counter() - start_time) * 1000)
 

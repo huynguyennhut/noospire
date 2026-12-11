@@ -6,7 +6,7 @@ import { ThemeProvider } from '../providers/ThemeProvider';
 import { ToastProvider } from '../components/ui/toast';
 
 export const metadata: Metadata = {
-  title: 'NOOSFORGE Security Intelligence — Continuous Security Platform',
+  title: 'NOOSPIRE Security Intelligence — Continuous Security Platform',
   description: 'Enterprise self-hosted continuous security assessment, asset discovery, and vulnerability management platform.',
 };
 

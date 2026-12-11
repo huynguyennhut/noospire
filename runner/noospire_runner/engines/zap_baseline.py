@@ -34,7 +34,7 @@ TAG_RE = re.compile(r"<[^>]+>")
 MANIFEST = base_manifest(
     id=ENGINE_ID,
     name="OWASP ZAP baseline (passive)",
-    version=f"{ZAP_VERSION}+np1",
+    version=f"{ZAP_VERSION}+np2",
     category="WEB",
     tier="L1",
     capabilities=["passive_scan", "spider_limited"],
@@ -115,12 +115,15 @@ class ZapBaseline(Engine):
             "-config", "spider.maxDuration=%d" % spider,
             "-config", "spider.postform=false",
             "-config", "spider.processform=false",
+            "-config", "spider.requestwait=200",  # ms between requests: at most 5 per second
             "-config", "connection.timeoutInSecs=20",
         ])
         # Deliberately absent: -j (ajax spider), -a (alpha), -c/-u (rule configs), -n (context),
         # --hook, --auto. zap-baseline.py never starts the active scanner.
+        # --autooff is required: in its default automation mode zap-baseline.py ignores the spider.* settings
+        # above and fills in and submits the forms it finds (seen on a real login form, 2026-12-09).
         return [zap_script(), "-t", ctx.job.target_url, "-m", str(spider), "-T", str(total),
-                "-J", report_name, "-I", "-s", "-z", z]
+                "-J", report_name, "-I", "-s", "--autooff", "-z", z]
 
     async def run(self, ctx: JobContext) -> Dict[str, Any]:
         if not self.available():

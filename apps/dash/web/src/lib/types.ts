@@ -32,7 +32,8 @@ export type Action =
   | 'exception.read' | 'exception.manage'
   | 'source.read' | 'source.manage' | 'ingest.write'
   | 'report.read' | 'report.export'
-  | 'audit.read';
+  | 'audit.read'
+  | 'intel.read' | 'posture.read' | 'task.read' | 'task.manage' | 'task.work'; // intel agent (S4)
 
 export interface Page<T> { items: T[]; page: number; size: number; total: number }
 
@@ -43,7 +44,7 @@ export type OrgStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED';
 export interface OrgSummary { id: string; name: string; slug: string; role: Role; is_demo?: boolean | number; industry?: string | null; status?: OrgStatus; status_reason?: string | null }
 export interface OrgLimits { max_assets: number; max_members: number; max_projects: number; max_import_mb: number; max_reports_per_day: number }
 export interface OrgUsage { assets: number; members: number; pending_invites: number; projects: number; reports_today: number }
-export interface AuthMe { user: User; orgs: OrgSummary[] }
+export interface AuthMe { user: User; orgs: OrgSummary[]; /** unified sign-in: this account is also a platform admin */ platform_admin?: { role: string; url: string } | null }
 
 export interface CriticalityLevel { key: string; label: string; weight: number }
 export interface OrgSettings {
@@ -141,7 +142,7 @@ export interface Overview {
 export interface Report {
   id: string; kind: 'EXECUTIVE' | 'TECHNICAL'; format: 'PDF' | 'CSV'; bytes: number; created_at: string;
   filters?: Record<string, string | string[]> | string; created_by?: string | { id: string; name: string | null }; created_by_name?: string | null;
-  can_download?: boolean;
+  can_download?: boolean; sensitive?: boolean; secrets?: boolean;
 }
 
 export interface Member { user_id: string; name: string; email: string; role: Role; project_ids: string[] | null; created_at: string }

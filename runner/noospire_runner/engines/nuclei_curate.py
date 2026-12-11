@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 import sys
-from typing import Iterable, List, Optional, Tuple
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 ALLOWED_TAGS = ("tech", "misconfig", "exposure", "ssl", "headers")
 FORBIDDEN_BLOCKS = re.compile(r"^(code|javascript|headless|dns|network|tcp|flow|workflows|file|whois|websocket|"
@@ -36,9 +36,17 @@ def _tags(text: str) -> List[str]:
     return [t.strip().strip("\"'").lower() for t in m.group(1).split(",")] if m else []
 
 
-def check(text: str, deny_tags: Iterable[str]) -> Tuple[bool, str]:
+WRITES = re.compile(r"^\s*((- )?method\s*:\s*[\"']?(?!GET\b|HEAD\b|OPTIONS\b|[\"']?\{)[A-Z]{3,}\b|(- )?(POST|PUT|DELETE|PATCH)\s+\S|"
+                    r"[\"']?Authorization[\"']?\s*:\s*[\"']?(Basic|Bearer)\b)", re.M | re.I)
+READ_ONLY = re.compile(r"^\s*(- )?method\s*:\s*[\"']?(GET|HEAD)[\"']?\s*$")
+
+
+def check(text: str, deny_tags: Iterable[str], allowed: Sequence[str] = ALLOWED_TAGS) -> Tuple[bool, str]:
+    # Nothing that writes or signs in: GET/HEAD only, no credentials of any kind.
+    if WRITES.search(text):
+        return False, "writes"
     tags = set(_tags(text))
-    if not tags & set(ALLOWED_TAGS):
+    if not tags & set(allowed):
         return False, "no allowed tag"
     if tags & set(deny_tags):
         return False, "denied tag"
@@ -96,6 +104,36 @@ def check(text: str, deny_tags: Iterable[str]) -> Tuple[bool, str]:
     return True, "ok"
 
 
+def curate_cves(src: str, dst: str) -> int:
+    """``dst/CVE-….yaml``: read-only detection templates for single CVEs. Run only for CVEs a person approved."""
+    from .nuclei_safe import CVE_LABELS, CVE_RE, DENY_TAGS
+    deny = [t for t in DENY_TAGS if t not in CVE_LABELS]
+    kept = 0
+    if os.path.exists(dst):
+        shutil.rmtree(dst)
+    os.makedirs(dst)
+    for root, _, files in os.walk(os.path.join(src, "http")):
+        for name in files:
+            cve = name[:-5].upper()
+            if not name.endswith(".yaml") or not CVE_RE.match(cve):
+                continue
+            path = os.path.join(root, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read(512 * 1024)
+            except (OSError, UnicodeDecodeError):
+                continue
+            methods = [ln for ln in text.splitlines() if re.match(r"^\s*(- )?method\s*:", ln)]
+            # Raw requests may carry a payload or a body: only plain GET/HEAD paths qualify.
+            if re.search(r"^\s*(- )?(raw|body)\s*:", text, re.M) or not methods or not all(READ_ONLY.match(m) for m in methods):
+                continue
+            if not check(text, deny, ("cve",))[0]:
+                continue
+            shutil.copyfile(path, os.path.join(dst, f"{cve}.yaml"))
+            kept += 1
+    return kept
+
+
 def curate(src: str, dst: str, deny_tags: Optional[Iterable[str]] = None) -> Tuple[int, int]:
     from .nuclei_safe import DENY_TAGS
     deny = tuple(deny_tags) if deny_tags is not None else DENY_TAGS
@@ -133,5 +171,6 @@ def curate(src: str, dst: str, deny_tags: Optional[Iterable[str]] = None) -> Tup
 if __name__ == "__main__":
     k, d = curate(sys.argv[1], sys.argv[2])
     print(f"curated nuclei templates: kept={k} dropped={d}")
+    print(f"curated CVE checks: kept={curate_cves(sys.argv[1], sys.argv[2].rstrip('/') + '-cve')}")
     if k == 0:
         sys.exit(1)

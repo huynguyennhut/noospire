@@ -64,6 +64,17 @@ export async function encryptString(env: { DATA_KEY?: string }, plaintext: strin
   return `v1.${b64urlEncode(iv)}.${b64urlEncode(ct)}`;
 }
 
+/**
+ * Values both Workers must read (Telegram chat ids, platform settings). The tenant and admin Workers have different
+ * DATA_KEYs, so these use DATA_KEY_SHARED when it is set; values sealed earlier with DATA_KEY stay readable.
+ */
+const sharedKey = (env: { DATA_KEY?: string; DATA_KEY_SHARED?: string }) => ({ DATA_KEY: env.DATA_KEY_SHARED?.trim() || env.DATA_KEY });
+export const encryptShared = (env: { DATA_KEY?: string; DATA_KEY_SHARED?: string }, plaintext: string, aad = '') => encryptString(sharedKey(env), plaintext, aad);
+export async function decryptShared(env: { DATA_KEY?: string; DATA_KEY_SHARED?: string }, payload: string, aad = ''): Promise<string> {
+  try { return await decryptString(sharedKey(env), payload, aad); }
+  catch (e) { if (!env.DATA_KEY_SHARED?.trim()) throw e; return decryptString(env, payload, aad); }
+}
+
 export async function decryptString(env: { DATA_KEY?: string }, payload: string, aad = ''): Promise<string> {
   const [v, iv, ct] = payload.split('.');
   if (v !== 'v1' || !iv || !ct) throw new Error('bad ciphertext');

@@ -1,3 +1,7 @@
+import { pumpBatches } from '../lib/automation';
+import { pollScanWatches } from '../lib/telegram/commands/scan';
+import { reportsTick } from './jobs';
+import { redact } from '../lib/redact';
 // OWNER: orchestrator. Self-hosted runner API (`/api/runner/v1/*`), no session/CSRF.
 // Auth: `Authorization: Bearer nrn_<8>_<40>` (sha256 stored in runners.token_hash; shown once at creation).
 // A runner can only lease engines it advertised, and only complete/progress jobs it currently leases.
@@ -106,9 +110,15 @@ r.post('/lease', async (c) => {
   const engines = b.engines.filter((e) => advertised.has(e));
   await requeueExpired(c.env.DB);
   const jobs = await leaseJobs(c.env.DB, { execution: 'RUNNER', leasedBy: runner.id, engines, max: b.max });
+  const orgs = [...new Set(jobs.map((j) => j.org_id))];
+  const unmasked = new Set(orgs.length ? (await c.env.DB.prepare(`SELECT id, limits FROM organizations WHERE id IN (${orgs.map(() => '?').join(',')})`).bind(...orgs)
+    .all<{ id: string; limits: string }>()).results.filter((o) => parseJson<{ evidence_unmasked?: boolean }>(o.limits, {}).evidence_unmasked === true).map((o) => o.id) : []);
+  const update = Promise.all([...new Set(jobs.map(j => j.run_id))].map(runId => pollScanWatches(c.env, 25, runId))).catch(() => undefined);
+  try { c.executionCtx.waitUntil(update); } catch { await update; }
   return c.json({
     jobs: jobs.map((j) => ({
       id: j.id, run_id: j.run_id, engine_id: j.engine_id, attempt: j.attempts, timeout_s: j.timeout_s, lease_expires_at: j.lease_expires_at,
+      unmasked: unmasked.has(j.org_id),
       input: parseJson(j.input, {}),
     })),
     ignored_engines: b.engines.filter((e) => !advertised.has(e)),
@@ -131,14 +141,16 @@ async function heldJob(c: { env: Env; get: (k: 'runner') => RunnerRow }, jobId: 
 /* ---- progress: extends the lease (bounded by timeout_s + grace from first start) ---- */
 const ProgressSchema = z.object({ message: z.string().max(500).optional(), percent: z.number().min(0).max(100).optional() });
 r.post('/jobs/:id/progress', async (c) => {
-  parseWith(ProgressSchema, await readJsonBody(c.req, 8 * 1024));
+  const progress = parseWith(ProgressSchema, await readJsonBody(c.req, 8 * 1024));
   const j = await heldJob(c, c.req.param('id'));
   const t = now();
   const cap = new Date(new Date(j.started_at ?? t).getTime() + (j.timeout_s * j.attempts + RUNNER_LEASE_GRACE_S) * 1000).toISOString();
   const want = new Date(Date.now() + RUNNER_LEASE_GRACE_S * 1000).toISOString();
   const next = want < cap ? want : cap;
   const ext = next > (j.lease_expires_at ?? '') ? next : j.lease_expires_at!;
-  await c.env.DB.prepare(`UPDATE scan_jobs SET lease_expires_at = ? WHERE id = ? AND status = 'LEASED' AND leased_by = ?`).bind(ext, j.id, c.get('runner').id).run();
+  await c.env.DB.prepare(`UPDATE scan_jobs SET lease_expires_at = ?, progress = ? WHERE id = ? AND status = 'LEASED' AND leased_by = ?`).bind(ext, JSON.stringify({ ...progress, message: redact(progress.message, 400), at: t }), j.id, c.get('runner').id).run();
+  const update = pollScanWatches(c.env, 25, j.run_id).catch(() => undefined);
+  try { c.executionCtx.waitUntil(update); } catch { await update; }
   return c.json({ lease_expires_at: ext });
 });
 
@@ -152,6 +164,8 @@ r.post('/jobs/:id/complete', async (c) => {
   const runner = c.get('runner');
   const out = await completeJob(c.env, j, runner.id, b as unknown as EngineResult, `runner:${runner.token_prefix}`);
   if (!out) throw new HttpError(409, 'job_not_leased', 'Lease no longer held');
+  const update = pumpBatches(c.env).then(() => pollScanWatches(c.env, 25, j.run_id)).then(() => reportsTick(c.env)).catch(() => undefined);
+  try { c.executionCtx.waitUntil(update); } catch { await update; }
   return c.json({ job: { id: j.id, status: out.job_status }, run: { id: j.run_id, status: out.run_status }, counts: out.counts ?? null,
     verified_fixed: out.verified_fixed ?? 0, still_present: out.still_present ?? 0 });
 });

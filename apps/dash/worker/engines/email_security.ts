@@ -23,7 +23,7 @@ export const manifest: EngineManifest = {
   concurrency: { per_org: 2, global: 20 },
   health: { probe: 'builtin' },
   docs: {
-    vi: 'Kiểm tra bản ghi DNS chống giả mạo email: SPF, DMARC, MX, MTA-STS (gồm tệp chính sách), TLS-RPT và DKIM cho các selector tổ chức khai báo (cài đặt `dkim_selectors`).',
+    vi: 'Kiểm tra bản ghi DNS chống giả mạo email: SPF, DMARC, MX, MTA-STS (gồm tệp chính sách), TLS-RPT và DKIM cho các selector doanh nghiệp khai báo (cài đặt `dkim_selectors`).',
     en: 'Checks DNS records that prevent email spoofing: SPF, DMARC, MX, MTA-STS (incl. the policy file), TLS-RPT and DKIM for org-configured selectors (setting `dkim_selectors`).',
     upstream: 'https://www.rfc-editor.org/rfc/rfc7489',
   },

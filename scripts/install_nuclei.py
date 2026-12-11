@@ -32,7 +32,7 @@ def main():
             print(json.dumps({'installed': True, 'version': VERSION, 'binary': str(binary), 'reused': True}))
             return
         raise SystemExit('Existing local release failed integrity validation; preserved for inspection.')
-    request = urllib.request.Request(URL, headers={'User-Agent': 'NOOSFORGE-local-scanner-installer'})
+    request = urllib.request.Request(URL, headers={'User-Agent': 'NOOSPIRE-local-scanner-installer'})
     with urllib.request.urlopen(request, timeout=60) as response:
         raw = response.read(60_000_001)
     if len(raw) > 60_000_000 or hashlib.sha256(raw).hexdigest() != ARCHIVE_SHA256:

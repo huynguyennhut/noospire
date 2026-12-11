@@ -1,10 +1,10 @@
-id: noosforge-public-server-version
+id: noospire-public-server-version
 info:
   name: Public response advertises a server version
-  author: noosforge
+  author: noospire
   severity: info
   description: Captured public header metadata only; no vulnerable version or exploitation is established.
-  tags: passive,headers,noosforge
+  tags: passive,headers,noospire
 http:
   - method: GET
     path:

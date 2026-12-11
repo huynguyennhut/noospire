@@ -217,7 +217,26 @@ export async function run(input: EngineInput, ctx: EngineContext): Promise<Engin
     covered.push('http_no_redirect');
   }
 
-  return { status: 'SUCCEEDED', summary: { requests: ctx.requests(), duration_ms: Date.now() - started, https_status: https.status, covered_rules: covered }, findings };
+  return { status: 'SUCCEEDED', summary: { requests: ctx.requests(), duration_ms: Date.now() - started, https_status: https.status, covered_rules: covered,
+    tech: techObservations(h, https.body, isHtml) }, findings };
+}
+
+/**
+ * Additive (intel, S4): technology hints from what this engine already fetched (no extra requests):
+ * banner headers, the HTML generator meta tag of the page body already read (≤ 64 KB) and Set-Cookie
+ * names (never values). Consumed by lib/techinv.ts; versions are only what the strings literally say.
+ */
+export function techObservations(h: Headers, body: string, isHtml: boolean) {
+  const headers: Record<string, string> = {};
+  for (const k of ['server', 'x-powered-by', 'x-generator', 'x-aspnet-version']) { const v = h.get(k); if (v) headers[k] = v.slice(0, 200); }
+  let meta: string | null = null;
+  if (isHtml && body) {
+    const tag = /<meta\b[^>]*\bname\s*=\s*["']?generator["']?[^>]*>/i.exec(body.slice(0, 64 * 1024))?.[0];
+    const content = tag ? /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag) : null;
+    meta = content ? (content[1] ?? content[2] ?? '').trim().slice(0, 200) || null : null;
+  }
+  const cookie_names = setCookies(h).slice(0, 20).map((c) => parseSetCookie(c).name).filter(Boolean);
+  return { headers, meta_generator: meta, cookie_names };
 }
 
 export const engine: WorkerEngine = { manifest, run };

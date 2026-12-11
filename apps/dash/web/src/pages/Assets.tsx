@@ -5,7 +5,7 @@ import { useOrg } from '../lib/session';
 import { useI18n, fieldErrors } from '../i18n';
 import {
   ENVIRONMENTS, EXPOSURES,
-  type Asset, type AssetDetail, type AssetGroup, type Page,
+  type Action, type Asset, type AssetDetail, type AssetGroup, type Page,
 } from '../lib/types';
 import { critLevels, importCounts, tagList } from '../lib/util';
 import {
@@ -15,7 +15,8 @@ import {
 import { useOrgHref } from '../components/Shell';
 import { StatusPill } from './findingBits';
 import { RunAssessmentButton } from './Scans'; // orchestrator
-import { ALL_ASSET_TYPES, EndpointsPanel, OwnershipPanel, ScopePill, VerificationPill, type OwnershipAssetInfo } from './Ownership';
+import { ALL_ASSET_TYPES, AskVerifyButton, canAskVerify, EndpointsPanel, OwnershipPanel, ScopeDecision, ScopePill, VerificationPill, type OwnershipAssetInfo } from './Ownership';
+import { PosturePanel } from './Intel'; // intel agent (S4)
 
 export function useCritText() {
   const org = useOrg();
@@ -40,6 +41,8 @@ export function AssetDrawer({ open, asset, onClose, onSaved }:
   const org = useOrg();
   const toast = useToast();
   const critText = useCritText();
+  const { lang } = useI18n();
+  const [ask, setAsk] = useState(false);
   const groupsQ = useQuery<AssetGroup[] | { items: AssetGroup[] }>(open ? `/orgs/${org.orgId}/projects/groups` : null);
   const [f, setF] = useState<AssetFormState>(emptyForm(org.projectId || org.projects[0]?.id || ''));
   const [busy, setBusy] = useState(false);
@@ -47,7 +50,7 @@ export function AssetDrawer({ open, asset, onClose, onSaved }:
 
   useEffect(() => {
     if (!open) return;
-    setErr(null);
+    setErr(null); setAsk(false);
     setF(asset ? {
       project_id: asset.project_id, name: asset.name, type: asset.type, identifier: asset.identifier, environment: asset.environment,
       owner: asset.owner ?? '', criticality: asset.criticality, exposure: asset.exposure, tags: tagList(asset.tags).join(', '), group_id: asset.group_id ?? '',
@@ -70,6 +73,7 @@ export function AssetDrawer({ open, asset, onClose, onSaved }:
       const saved = asset
         ? await api<Asset>(`/orgs/${org.orgId}/assets/${asset.id}`, { method: 'PATCH', body })
         : await api<Asset>(`/orgs/${org.orgId}/assets`, { body });
+      if (ask && !asset && canAskVerify(f.type)) await api(`/orgs/${org.orgId}/ownership/manual-requests`, { body: { asset_id: saved.id } }).catch(() => toast(lang === 'en' ? 'Saved, but the verification request was not sent' : 'Đã lưu nhưng chưa gửi được yêu cầu xác minh', 'bad'));
       toast(asset ? t('as.updated') : t('as.created'));
       onSaved(saved);
     } catch (ex) { setErr(ex); } finally { setBusy(false); }
@@ -114,6 +118,12 @@ export function AssetDrawer({ open, asset, onClose, onSaved }:
           </select>
         )}</F>
         <F label={t('as.f.tags')} help={t('as.f.tags.help')} optional error={fe.tags}>{(id) => <input id={id} className="input" value={f.tags} onChange={set('tags')} />}</F>
+        {!asset && org.can('ownership.manage' as Action) && canAskVerify(f.type) ? (
+          <label className="row-between" style={{ justifyContent: 'flex-start', alignItems: 'flex-start', gap: 8 }}>
+            <input type="checkbox" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
+            <span>{lang === 'en' ? 'Ask NoosPire to verify it. A NoosPire admin reviews the request; scanning starts only after approval.' : 'Nhờ NoosPire xác minh. Admin NoosPire sẽ đánh giá; chỉ quét được sau khi duyệt.'}</span>
+          </label>
+        ) : null}
         <FormError error={err} />
       </form>
     </Drawer>
@@ -211,6 +221,9 @@ export function AssetsPage() {
     q: get('q'), project_id: org.projectId, type: get('type'), environment: get('environment'),
     criticality: get('criticality'), exposure: get('exposure'), scope_status: get('scope_status'), verification_status: get('verification_status'), page, size: 25,
   })}`);
+  const reqQ = useQuery<{ items: { asset_id: string; status: string }[] }>(`/orgs/${org.orgId}/ownership/manual-requests`);
+  const pendingVerify = new Set((reqQ.data?.items ?? []).filter((x) => x.status === 'PENDING').map((x) => x.asset_id));
+  const canVerify = org.can('ownership.manage' as Action) && !org.readOnly;
   const filtered = ['q', 'type', 'environment', 'criticality', 'exposure', 'scope_status', 'verification_status'].some((k) => get(k));
   const canWrite = org.can('asset.write');
 
@@ -289,6 +302,8 @@ export function AssetsPage() {
                               </div>
                             ) : null;
                           })()}
+                          {canVerify && canAskVerify(a.type, (a as typeof a & { verification_status?: string }).verification_status)
+                            ? <div style={{ marginTop: 6 }}><AskVerifyButton assetId={a.id} pending={pendingVerify.has(a.id)} onSent={reqQ.reload} /></div> : null}
                         </td>
                         <td data-label={t('as.col.type')}>{tx('atype', a.type)}</td>
                         <td data-label={t('as.col.env')} className="hide-sm">{tx('env', a.environment)}</td>
@@ -360,7 +375,7 @@ export function AssetDetailPage() {
                 ) : null}</>}
               />
               <div className="stack-lg">
-                <div className="strip">
+                <div className="strip strip-grid">
                   <div className="strip-item"><span className="strip-label">{t('as.f.project')}</span><span>{a.project_name ?? org.projectName(a.project_id)}</span></div>
                   <div className="strip-item"><span className="strip-label">{t('as.f.type')}</span><span>{tx('atype', a.type)}</span></div>
                   <div className="strip-item"><span className="strip-label">{t('as.f.environment')}</span><span>{tx('env', a.environment)}</span></div>
@@ -372,6 +387,7 @@ export function AssetDetailPage() {
                 </div>
                 {tagList(a.tags).length ? <div className="tags">{tagList(a.tags).map((x) => <Tag key={x}>{x}</Tag>)}</div> : null}
 
+                <ScopeDecision asset={a as unknown as OwnershipAssetInfo} deadDns={tagList(a.tags).includes('dead-dns')} onDecided={q.reload} />
                 <OwnershipPanel asset={a as unknown as OwnershipAssetInfo} onChanged={q.reload} />
                 {a.type === 'DOMAIN' && (a as { children?: Record<string, number> }).children?.PENDING_APPROVAL ? (
                   <Notice tone="warn" icon="info">
@@ -379,6 +395,7 @@ export function AssetDetailPage() {
                   </Notice>
                 ) : null}
                 {a.type === 'API' ? <EndpointsPanel assetId={a.id} /> : null}
+                <PosturePanel assetId={a.id} />
 
                 <Frame title={t('as.detail.findings')} flush sub={<SevCells counts={a.open_counts ?? counts} />}
                   actions={<Link className="btn btn-ghost btn-sm" to={href('findings', { asset_id: a.id })}>{t('as.detail.viewAll')}</Link>}>

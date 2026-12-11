@@ -5,6 +5,7 @@ import { Button } from './ui';
 import { EnvBadge } from './admin';
 import { useI18n, type TKey } from '../i18n';
 import { useSession } from '../lib/session';
+import { openDashPlane } from '../pages/Sso'; // unified sign-in
 
 export function useTheme(): [string, () => void] {
   const [theme, setTheme] = useState<string>(() => document.documentElement.getAttribute('data-theme') ?? 'dark');
@@ -41,13 +42,17 @@ export function ThemeLangControls() {
 const NAV: { path: string; key: TKey; icon: IconName }[] = [
   { path: '/', key: 'nav.overview', icon: 'overview' },
   { path: '/orgs', key: 'nav.orgs', icon: 'building' },
+  { path: '/requests', key: 'nav.requests', icon: 'check' },     // 0017 manual verification
   { path: '/users', key: 'nav.users', icon: 'users' },
   { path: '/audit', key: 'nav.audit', icon: 'audit' },
   { path: '/system', key: 'nav.system', icon: 'server' },
   { path: '/engines', key: 'nav.engines', icon: 'shield' },   // orchestrator
   { path: '/runners', key: 'nav.runners', icon: 'key' },      // orchestrator
   { path: '/jobs', key: 'nav.jobs', icon: 'clock' },          // orchestrator
+  { path: '/intel', key: 'nav.intel', icon: 'shield' },        // intel (S4)
+  { path: '/bot', key: 'nav.bot', icon: 'send' },              // 0015 bot fleet
   { path: '/mail-outbox', key: 'nav.mail', icon: 'inbox' },   // identity
+  { path: '/platform', key: 'nav.platform', icon: 'settings' },  // 0017 AI key + mail
   { path: '/security', key: 'nav.security', icon: 'key' },     // identity
 ];
 
@@ -83,6 +88,9 @@ function UserMenu() {
             <span className="faint">{admin.email}</span>
             <span className="mono small faint">{tx('arole', admin.role)}</span>
           </div>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); void openDashPlane(); }}>
+            <Icon name="building" />{t('sso.toDash')}
+          </button>
           <button type="button" role="menuitem" onClick={async () => { await logout(); navigate('/login', { replace: true }); }}>
             <Icon name="logout" />{t('top.logout')}
           </button>

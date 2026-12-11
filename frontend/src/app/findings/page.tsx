@@ -323,7 +323,7 @@ function FindingsContent() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `noosforge_findings_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `noospire_findings_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -338,7 +338,7 @@ function FindingsContent() {
 
     const payload = {
       exported_at: new Date().toISOString(),
-      platform: 'NOOSFORGE Security Intelligence',
+      platform: 'NOOSPIRE Security Intelligence',
       total_findings: exportItems.length,
       findings: exportItems,
     };
@@ -349,7 +349,7 @@ function FindingsContent() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `noosforge_findings_${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `noospire_findings_${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -880,7 +880,7 @@ export default function FindingsPage() {
     <React.Suspense
       fallback={
         <div className="p-8 text-slate-400 font-mono text-sm animate-pulse">
-          Loading NOOSFORGE findings center...
+          Loading NOOSPIRE findings center...
         </div>
       }
     >

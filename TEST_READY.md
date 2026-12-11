@@ -1,4 +1,4 @@
-# NOOSFORGE Security Intelligence — Test Readiness & Verification Certification
+# NOOSPIRE Security Intelligence — Test Readiness & Verification Certification
 
 ## 1. Test Runner Invocation Commands
 
@@ -130,7 +130,7 @@ cd frontend && npm run build       # Production Next.js 14 App Router build
 |---|---|:---:|:---:|:---:|
 | **4-Tier Opaque-Box E2E Suite** | `tests/test_empire_e2e_opaque_box.py` | 60 test items | 0 | **PASS (60/60 passed in 26.88s)** |
 | **Empire E2E Capability Suite** | `scripts/verify_empire_e2e.py` | 10 capability steps | 0 | **PASS (10/10 passed)** |
-| **Overall Platform Verdict** | **NOOSFORGE Security Intelligence** | **All Verification Gates** | **0** | **APPROVED & CERTIFIED** |
+| **Overall Platform Verdict** | **NOOSPIRE Security Intelligence** | **All Verification Gates** | **0** | **APPROVED & CERTIFIED** |
 
 ---
 

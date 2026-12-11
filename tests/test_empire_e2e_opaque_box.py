@@ -1,4 +1,4 @@
-"""NOOSFORGE Security Intelligence — 4-Tier Opaque-Box E2E Test Suite for Empire.
+"""NOOSPIRE Security Intelligence — 4-Tier Opaque-Box E2E Test Suite for Empire.
 
 Exhaustively implements the 4-tier testing hierarchy mandated by PROJECT.md & ORIGINAL_REQUEST.md:
 - Tier 1: Feature Coverage (>=5 tests per feature across 5 features = 26 tests)

@@ -1,6 +1,6 @@
 """Pydantic V2 schemas for Threat Intelligence, Vulnerability Ingestion & Correlation.
 
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations

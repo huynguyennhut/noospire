@@ -1,12 +1,14 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Button, Empty, Field, Frame, Loadable, Notice, Pill, useToast, type Tone } from '../components/ui';
+import { Button, Empty, Field, Frame, Loadable, Notice, Pill, Switch, useToast, type Tone } from '../components/ui';
 import { Guard, MetaText, ReasonDialog, StatusPill, UsageBar, type ReasonRequest } from '../components/admin';
 import { Icon } from '../components/icons';
 import { useI18n, type TKey } from '../i18n';
 import { api, asList, useQuery } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useOrgAction } from './Overview';
+import { AiUsagePanel } from './AiUsage'; // AI (S6)
+import { BotAccessPanel } from './BotAccess'; // 0014
 import {
   LIMIT_CAPS, LIMIT_KEYS, PLANS, nameOf, parseJson, truthy,
   type OrgDetailRaw, type OrgLimits, type OrgProfile, type OrgStatus, type Plan,
@@ -14,6 +16,30 @@ import {
 
 const HEALTH_TONE: Record<string, Tone> = { OK: 'ok', ERROR: 'bad', LATE: 'wait', NEVER: 'neutral' };
 const IMPORT_TONE: Record<string, Tone> = { SUCCEEDED: 'ok', FAILED: 'bad', PROCESSING: 'run' };
+
+function EvidencePanel({ id, name, on, onSaved }: { id: string; name: string; on: boolean; onSaved: () => void }) {
+  const { lang, t } = useI18n();
+  const vi = lang !== 'en';
+  const toast = useToast();
+  const { canMutate } = useSession();
+  const [req, setReq] = useState<ReasonRequest | null>(null);
+  const ask = (v: boolean) => setReq({
+    title: v ? (vi ? `Cho ${name} xem dữ liệu không che?` : `Let ${name} see unmasked data?`) : (vi ? `Tắt dữ liệu không che của ${name}?` : `Turn off unmasked data for ${name}?`),
+    body: v ? (vi ? 'Từ lượt quét sau, mật khẩu, token và cookie máy quét thu được sẽ được lưu mã hóa. Chủ sở hữu và quản trị viên của doanh nghiệp có thể xuất chúng ra PDF.' : 'From the next scan on, passwords, tokens and cookies found are kept encrypted. The organization\'s owners and administrators can export them to PDF.')
+      : (vi ? 'Không ai tạo hoặc tải được báo cáo hiện mật khẩu, token, cookie nữa.' : 'Reports showing passwords, tokens or cookies can no longer be made or downloaded.'),
+    mode: 'note', confirmLabel: t('common.save'),
+    run: async (reason) => {
+      await api(`/admin/orgs/${encodeURIComponent(id)}/evidence-unmasked`, { method: 'PATCH', body: { enabled: v, ...(reason ? { reason } : {}) } });
+      toast(t('org.planSaved')); onSaved();
+    },
+  });
+  return (
+    <Frame title={vi ? 'Dữ liệu trong báo cáo' : 'Data in reports'} sub={vi ? 'Mật khẩu, token, cookie luôn được che trừ khi bật mục này.' : 'Passwords, tokens and cookies stay masked unless this is on.'}>
+      <Switch checked={on} disabled={!canMutate} label={vi ? 'Cho phép hiện tất cả, kể cả mật khẩu, token, cookie' : 'Allow showing everything, including passwords, tokens and cookies'} onChange={ask} />
+      <ReasonDialog req={req} onClose={() => setReq(null)} />
+    </Frame>
+  );
+}
 
 function PlanEditor({ org, onSaved }: { org: { id: string; name: string; plan: Plan; limits: OrgLimits }; onSaved: () => void }) {
   const { t, tx, fmtNumber } = useI18n();
@@ -192,6 +218,9 @@ export function OrgDetailPage() {
               </Frame>
 
               <PlanEditor org={{ id, name: orgName, plan: (d.plan ?? 'STANDARD') as Plan, limits }} onSaved={q.reload} />
+              <EvidencePanel id={id} name={orgName} on={(limits as { evidence_unmasked?: boolean }).evidence_unmasked === true} onSaved={q.reload} />
+              <AiUsagePanel orgId={id} />
+              <BotAccessPanel orgId={id} />
 
               <div className="grid-1-1">
                 <Frame title={t('org.memberList')} sub={fmtNumber(members.length)} flush>

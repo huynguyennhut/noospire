@@ -1,0 +1,15 @@
+id: edurange-db-backup-exposure
+info:
+  name: Exposed database backup
+  author: noospire
+  severity: critical
+  tags: exposure,backup
+http:
+  - method: GET
+    path: ["{{BaseURL}}/backup/edurange_backup.sql"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["INSERT INTO users"]

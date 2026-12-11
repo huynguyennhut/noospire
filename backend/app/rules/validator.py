@@ -2,7 +2,7 @@
 
 Performs strict JSON/YAML schema validation, regex syntax compilation,
 security hygiene checks, and remediation completeness auditing.
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

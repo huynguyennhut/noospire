@@ -13,6 +13,7 @@ from backend.app.models.baseline import BaselineException
 from backend.app.models.schedule import DailySchedule
 from backend.app.models.alert import SecurityAlert
 from backend.app.models.synthetic_identity import SyntheticIdentity
+from backend.app.models.report_job import ReportJob, ReportJobStatus, create_report_job, get_report_job, update_report_job_progress, list_report_jobs
 
 
 def __getattr__(name: str):
@@ -49,4 +50,10 @@ __all__ = [
     "SecurityAlert",
     "SyntheticIdentity",
     "Report",
+    "ReportJob",
+    "ReportJobStatus",
+    "create_report_job",
+    "get_report_job",
+    "update_report_job_progress",
+    "list_report_jobs",
 ]

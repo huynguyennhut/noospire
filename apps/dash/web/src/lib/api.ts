@@ -28,6 +28,7 @@ export interface ApiOptions {
   signal?: AbortSignal;
   /** Do not trigger the global 401 redirect (login/me probes). */
   quiet401?: boolean;
+  tries?: number;
 }
 
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
@@ -57,6 +58,12 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   let data: unknown = null;
   if (text) {
     try { data = JSON.parse(text); } catch { data = null; }
+  }
+  const pending = res.status === 202 ? (data as { pending?: unknown } | null)?.pending : undefined;
+  if (typeof pending === 'string') { // a slow AI answer (app-host/host.mjs): keep asking, each try waits up to 45 s there
+    const tries = (opts.tries ?? 0) + 1;
+    if (tries > 8) throw new ApiError(504, 'ai_slow', 'The AI is taking too long');
+    return api<T>(`/pending/${encodeURIComponent(pending)}`, { signal: opts.signal, quiet401: opts.quiet401, tries });
   }
   if (!res.ok) {
     const err = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;

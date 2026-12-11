@@ -31,9 +31,36 @@ def test_evidence_redacted():
         "cookie": "sid=abc", "Authorization": "Bearer abcdefghijklmnop",
         "note": "Authorization: Bearer abcdefghijklmnopqrstu and eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlX3g",
         "nested": {"set-cookie": "x=y", "email": "alice@example.com"}})
-    blob = json.dumps(ev)
+    blob = json.dumps(ev["data"])
     assert "abc" not in ev["data"]["cookie"]
     assert "abcdefghijklmnop" not in blob and "eyJhbGci" not in blob and "alice@example.com" not in blob
+    # the copy a report may show with real data keeps personal data, never secrets
+    full = json.dumps(ev["full"])
+    assert "alice@example.com" in full and "abcdefghijklmnop" not in full and "eyJhbGci" not in full and "sid=abc" not in full
+
+
+def test_unmasked_only_when_allowed():
+    from noospire_runner.result import UNMASKED
+    data = {"note": "password=hunter2secret", "cookie": "sid=abc123", "body": "<html>", "own": "nrn_abc_def123"}
+    assert "hunter2secret" not in json.dumps(make_evidence("TEXT", data))
+    tok = UNMASKED.set(True)
+    try:
+        ev = make_evidence("TEXT", data)
+    finally:
+        UNMASKED.reset(tok)
+    assert "hunter2secret" not in json.dumps(ev["data"])
+    assert ev["full"]["note"] == "password=hunter2secret" and ev["full"]["cookie"] == "sid=abc123"
+    assert ev["full"]["body"] == "[REDACTED]" and "nrn_abc" not in json.dumps(ev)
+
+
+def test_public_url_paths_stay_readable():
+    url = "https://edu.example/bai-viet/cach-chon-nganh-phu-hop-voi-ban-than-trong-nam-hoc-2027-2028"
+    num = "https://edu.example/khoa-hoc/khoa-2k9-1718000000000"
+    ev = make_evidence("TEXT", {"url": url, "num": num})
+    assert ev["data"] == {"url": url, "num": num} and "full" not in ev
+    secret = "https://edu.example/reset/" + "aZ9" * 20
+    assert "REDACTED" in make_evidence("TEXT", {"u": secret})["data"]["u"]
+    assert "REDACTED" in make_evidence("TEXT", {"u": "https://edu.example/p?card=4111111111111111"})["data"]["u"]
 
 
 def test_evidence_capped():

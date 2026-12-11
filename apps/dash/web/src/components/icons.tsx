@@ -29,7 +29,10 @@ const P: Record<string, string> = {
   key: 'M14.5 9.5a4 4 0 1 1-5.66 5.66 4 4 0 0 1 5.66-5.66zM14.5 9.5 20 4M17 7l2 2',
   inbox: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', // S5
   shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
+  sparkle: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z', // 0017
+  send: 'M21 3 10 14M21 3l-7 18-4-7-7-4z',
 };
 
 export type IconName = keyof typeof P;

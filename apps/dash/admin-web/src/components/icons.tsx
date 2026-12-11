@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   back: 'M15 6l-6 6 6 6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   alert: 'M12 3 2.5 20h19zM12 10v4.5M12 17.5h.01',
+  send: 'M21 3 3 10.5l7 2.5 2.5 7zM10 13l11-10',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   refresh: 'M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4',

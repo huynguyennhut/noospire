@@ -399,7 +399,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="w-8 h-8 rounded-xl backdrop-blur-md bg-white/5 border border-white/10 p-1 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_12px_rgba(0,0,0,0.5)] overflow-hidden transition-all duration-300 group-hover/brand:border-white/30">
             <Image
               src="/brand/logo.jpg"
-              alt="NOOSFORGE Logo"
+              alt="NOOSPIRE Logo"
               width={26}
               height={26}
               className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.15)] transition-transform duration-300 group-hover/brand:scale-105"
@@ -407,7 +407,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             />
           </div>
           <div>
-            <div className="font-extrabold tracking-tight text-[var(--text-primary)] text-xs leading-none">NOOSFORGE</div>
+            <div className="font-extrabold tracking-tight text-[var(--text-primary)] text-xs leading-none">NOOSPIRE</div>
             <div className="text-[9px] font-bold text-nf-400 tracking-wider uppercase mt-0.5">EMPIRE SOC</div>
           </div>
         </Link>
@@ -537,14 +537,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <div className="w-9 h-9 rounded-xl backdrop-blur-md bg-white/5 border border-white/10 p-1.5 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_12px_rgba(0,0,0,0.5)] overflow-hidden">
                 <Image
                   src="/brand/logo.jpg"
-                  alt="NOOSFORGE Logo"
+                  alt="NOOSPIRE Logo"
                   width={30}
                   height={30}
                   className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.15)]"
                 />
               </div>
               <div>
-                <div className="font-black text-sm tracking-wider text-[var(--text-primary)]">NOOSFORGE</div>
+                <div className="font-black text-sm tracking-wider text-[var(--text-primary)]">NOOSPIRE</div>
                 <div className="text-[10px] font-bold text-nf-400 tracking-widest uppercase">
                   {t('brand.soc', 'Empire Security SOC')}
                 </div>
@@ -644,7 +644,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="w-10 h-10 rounded-xl backdrop-blur-md bg-white/5 border border-white/10 p-1.5 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.6)] overflow-hidden transition-all duration-300 group-hover/brand:border-white/30 group-hover/brand:shadow-[inset_0_1px_2px_rgba(255,255,255,0.3),0_6px_20px_rgba(0,0,0,0.7)]">
                   <Image
                     src="/brand/logo.jpg"
-                    alt="NOOSFORGE Logo"
+                    alt="NOOSPIRE Logo"
                     width={32}
                     height={32}
                     className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.18)] transition-transform duration-300 group-hover/brand:scale-105"
@@ -652,7 +652,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   />
                 </div>
                 <div>
-                  <div className="font-black text-sm tracking-wider text-[var(--text-primary)]">NOOSFORGE</div>
+                  <div className="font-black text-sm tracking-wider text-[var(--text-primary)]">NOOSPIRE</div>
                   <div className="text-[10px] font-bold text-nf-400 tracking-widest uppercase">
                     {t('brand.soc', 'Empire Security SOC')}
                   </div>
@@ -660,10 +660,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </div>
             ) : (
               <div className="w-full flex justify-center">
-                <div className="w-10 h-10 rounded-xl backdrop-blur-md bg-white/5 border border-white/10 p-1.5 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.6)] overflow-hidden transition-all hover:border-white/30" title="NOOSFORGE Security">
+                <div className="w-10 h-10 rounded-xl backdrop-blur-md bg-white/5 border border-white/10 p-1.5 flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.6)] overflow-hidden transition-all hover:border-white/30" title="NOOSPIRE Security">
                   <Image
                     src="/brand/logo.jpg"
-                    alt="NOOSFORGE Logo"
+                    alt="NOOSPIRE Logo"
                     width={32}
                     height={32}
                     className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(255,255,255,0.18)]"

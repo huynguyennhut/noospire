@@ -1,0 +1,19 @@
+id: edurange-missing-security-headers
+info:
+  name: Missing security headers (CSP, X-Frame-Options, X-Content-Type-Options)
+  author: noospire
+  severity: low
+  tags: misconfig,headers
+http:
+  - method: GET
+    path: ["{{BaseURL}}/"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: dsl
+        dsl:
+          - "!contains(tolower(all_headers), 'content-security-policy')"
+          - "!contains(tolower(all_headers), 'x-frame-options')"
+          - "!contains(tolower(all_headers), 'x-content-type-options')"
+        condition: and

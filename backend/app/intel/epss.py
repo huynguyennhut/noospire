@@ -2,7 +2,7 @@ r"""FIRST EPSS (Exploit Prediction Scoring System) Probability Client.
 
 Provides single and batch query capabilities for 30-day exploitation probability ($EPSS \in [0.0, 1.0]$)
 and percentile ranks, with bulk CSV ingestion and offline sample fixture support.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ class EPSSClient:
 
         headers = {
             "Accept": "application/json",
-            "User-Agent": "NoosforgeSentinel/1.0 (+https://github.com/noosforge/sentinel)",
+            "User-Agent": "NoospireSentinel/1.0 (+https://github.com/noospire/sentinel)",
         }
 
         for i in range(0, len(unique_ids), chunk_size):

@@ -70,7 +70,7 @@ export const idVi = {
   'id.ws.PERSONAL': 'Cá nhân',
   'id.ws.PERSONAL.help': 'Cho cá nhân, freelancer — không cần thông tin doanh nghiệp.',
   'id.ws.BUSINESS': 'Doanh nghiệp',
-  'id.ws.BUSINESS.help': 'Một tổ chức theo dõi tài sản của chính mình.',
+  'id.ws.BUSINESS.help': 'Một doanh nghiệp theo dõi tài sản của chính mình.',
   'id.ws.AGENCY': 'Đơn vị dịch vụ',
   'id.ws.AGENCY.help': 'Đơn vị quản lý bảo mật cho nhiều khách hàng.',
   'id.ws.personalName': 'Tên không gian làm việc',

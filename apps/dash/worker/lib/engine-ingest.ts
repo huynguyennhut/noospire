@@ -4,12 +4,16 @@ import { z } from 'zod';
 import type { Env, Severity } from './types';
 import { SEVERITIES } from './types';
 import { fingerprintOf, ingest, runChunked, type NormalizedFinding } from './ingest-core';
-import { redact, redactValue } from './redact';
+import { redact, redactOwnTokens, redactValue } from './redact';
 import { auditStmt } from './audit';
+import { encryptString } from './crypto';
 import { HttpError } from './errors';
-import { id as newId, now, sha256Hex } from './util';
+import { id as newId, now, parseJson, sha256Hex } from './util';
 import type { EngineResult } from '../engines/types';
 import type { JobRow, RunRow } from './orchestrator';
+import { afterEngineIngest } from './techinv-hook';
+import { isScannerNoise, ratingOf } from './finding-catalog';
+import { changeEventStmts } from './monitors-changes'; // S5
 
 export const MAX_ENGINE_FINDINGS = 2000;
 export const MAX_EVIDENCE_BYTES = 16 * 1024;
@@ -19,6 +23,8 @@ const sev = z.preprocess((v) => (typeof v === 'string' ? v.trim().toUpperCase() 
 export const EvidenceSchema = z.object({
   kind: z.enum(['HTTP_EXCHANGE', 'DNS_RECORD', 'TLS_CERT', 'HEADER', 'TEXT']),
   data: z.record(z.unknown()),
+  /** The same item with personal data readable (secrets masked); stored encrypted. */
+  full: z.record(z.unknown()).optional(),
 });
 export const EngineFindingSchema = z.object({
   fingerprint: z.string().trim().min(1).max(256),
@@ -44,8 +50,8 @@ export const EngineResultSchema = z.object({
 });
 
 /** Redacts and caps one evidence item at 16 KB (oversized data is replaced by a truncated preview). */
-export function evidenceData(data: unknown): string {
-  const red = redactValue(data);
+export function evidenceData(data: unknown, keep: 'NONE' | 'PERSONAL' | 'ALL' = 'NONE'): string {
+  const red = keep === 'ALL' ? redactOwnTokens(data) : redactValue(data, 0, keep === 'PERSONAL');
   let s = JSON.stringify(red ?? {});
   if (s.length > MAX_EVIDENCE_BYTES) s = JSON.stringify({ truncated: true, preview: s.slice(0, MAX_EVIDENCE_BYTES - 200) });
   return s;
@@ -87,18 +93,25 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
   ).bind(run.org_id, run.asset_id, sourceId, engineId).all<{ id: string; fingerprint: string; rule_id: string | null; status: string; last_scan_run_id: string | null }>()).results;
   const priorIds = new Set(prior.map((p) => p.id));
 
-  const findings = result.findings;
+  // Known weaknesses get NoosPire's own CVSS rating, so every engine and every screen agrees; remarks a scanner
+  // makes about itself ("ZAP is out of date") are not findings about the customer.
+  const findings = result.findings.filter((f) => !isScannerNoise(f.rule_id)).map((f) => {
+    const r = ratingOf(f.rule_id);
+    return r ? { ...f, severity: r.severity, cvss: r.cvss } : f;
+  });
   const body = JSON.stringify(findings);
   const out = await ingest({
     db, orgId: run.org_id, sourceId, actor: a.actor, actorLabel: `Engine ${engineId}`, format: 'JSON',
     idempotencyKey: `scanjob:${job.id}:${job.attempts}`, bodySha256: await sha256Hex(body), bytes: body.length,
     prepare: () => ({ assetId: run.asset_id, projectId: run.project_id, findings: findings.map(toNormalized) }),
   });
+  const orgRow = await db.prepare('SELECT limits FROM organizations WHERE id = ?').bind(run.org_id).first<{ limits: string }>();
+  const unmasked = parseJson<{ evidence_unmasked?: boolean }>(orgRow?.limits ?? null, {}).evidence_unmasked === true;
   const t = now();
   const stmts: D1PreparedStatement[] = [];
   const present = new Set<string>();
   const extraEv = new Map<string, z.infer<typeof EvidenceSchema>[]>();
-  for (const e of result.evidence) (extraEv.get(e.fingerprint) ?? extraEv.set(e.fingerprint, []).get(e.fingerprint)!).push({ kind: e.kind, data: e.data });
+  for (const e of result.evidence) (extraEv.get(e.fingerprint) ?? extraEv.set(e.fingerprint, []).get(e.fingerprint)!).push({ kind: e.kind, data: e.data, full: e.full });
   let still = 0;
   for (let i = 0; i < findings.length; i++) {
     const f = findings[i];
@@ -114,9 +127,12 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
     ).bind(engineId, f.category ?? null, f.confidence ?? null, JSON.stringify(f.refs.map((r) => ({ type: r.type, value: redact(r.value, 300) }))),
       run.id, wasSeen ? 1 : 0, fid, run.org_id, sourceId));
     for (const ev of [...f.evidence, ...(extraEv.get(f.fingerprint) ?? [])].slice(0, 20)) {
+      const masked = evidenceData(ev.data);
+      const full = evidenceData(ev.full ?? ev.data, unmasked ? 'ALL' : 'PERSONAL');
+      const sealed = full !== masked && env.DATA_KEY ? await encryptString(env, full, `evidence:${run.org_id}`) : null;
       stmts.push(db.prepare(
-        'INSERT INTO finding_evidence (id, org_id, finding_id, scan_run_id, engine_id, kind, data, observed_at) VALUES (?,?,?,?,?,?,?,?)',
-      ).bind(newId('fev'), run.org_id, fid, run.id, engineId, ev.kind, evidenceData(ev.data), t));
+        'INSERT INTO finding_evidence (id, org_id, finding_id, scan_run_id, engine_id, kind, data, data_full, observed_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      ).bind(newId('fev'), run.org_id, fid, run.id, engineId, ev.kind, masked, sealed, t));
     }
     // Keep the 20 most recent evidence rows per finding.
     stmts.push(db.prepare(
@@ -142,10 +158,16 @@ export async function ingestEngineResult(env: Env, a: { job: JobRow; run: RunRow
       `INSERT INTO finding_events (id, org_id, finding_id, actor, kind, from_value, to_value, note, import_id, at) VALUES (?,?,?,?, 'STATUS', ?, 'RESOLVED', ?, ?, ?)`,
     ).bind(newId('fev'), run.org_id, p.id, a.actor, p.status, `verified_fixed: not detected by ${engineId} in run ${run.id}`, out.import.import_id, t));
   }
+  // S5 change detection hook (lib/monitors-changes.ts): finding.new / resolved / regressed / header.regressed events.
+  stmts.push(...(await changeEventStmts(db, { run, engineId, prior, findings, findingIds: out.findingIds, fixed, importId: out.import.import_id })));
   if (fixed.length) {
     stmts.push(auditStmt(db, { orgId: run.org_id, actor: a.actor, actorLabel: `Engine ${engineId}`, action: 'finding.status', objectType: 'scan_run', objectId: run.id,
       meta: { verified_fixed: fixed.length, engine_id: engineId, asset_id: run.asset_id } }));
   }
   await runChunked(db, stmts);
+  // Post-ingest hook (S4 intel, lib/techinv-hook.ts): records technologies the engine observed
+  // (asset_technologies) and re-matches advisories for this asset. Never fails the ingest.
+  await afterEngineIngest(env, { orgId: run.org_id, projectId: run.project_id, assetId: run.asset_id, runId: run.id, engineId, result })
+    .catch((e) => console.error('techinv hook failed', e instanceof Error ? e.message : String(e)));
   return { counts: out.import.counts, verified_fixed: fixed.length, still_present: still };
 }

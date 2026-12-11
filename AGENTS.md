@@ -1,4 +1,4 @@
-# NOOSFORGE / Noospire
+# NOOSPIRE / Noospire
 
 Read this entire file before working. Inspect nested instructions when present.
 Work in the existing repository; preserve working functionality, user edits, brand
@@ -20,13 +20,13 @@ Historical audit reports and `.agent/MEMORY.md` are context, not current proof.
   Automated checks remain unauthenticated until provisioned profiles exist.
 - Assess public and authenticated surfaces when provisioned test identities and safe
   test records exist. Use designated secret references; never invent/guess credentials
-  or forward NOOSFORGE platform credentials. Missing identity/capability is a named
+  or forward NOOSPIRE platform credentials. Missing identity/capability is a named
   coverage gap, never PASS or a terminal generic AUTH_REQUIRED result.
 - Preserve exact origin/path/port scope, SSRF controls, budgets, health stops,
   cancellation and redacted evidence. No DoS, brute force, destructive payloads,
   persistence, third-party expansion or bulk extraction. Public media remains
   PUBLIC_BY_DESIGN. Production remediation/deployment is separately authorized.
-- Local synthetic tests verify NOOSFORGE code; label them separately from real Empire
+- Local synthetic tests verify NOOSPIRE code; label them separately from real Empire
   assessment evidence. Legacy scanner paths are not proof of safe production controls.
 - Ordinary reversible local work is authorized. Obtain approval before destructive
   data operations or external production changes, including deployment/DNS/firewall.

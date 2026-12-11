@@ -198,7 +198,7 @@ async def fetch(url, *, budget, before_request, progress=None, scan_id=None):
         reader,writer = await asyncio.open_connection(ips[0],p.port or 443,ssl=ssl.create_default_context(),
             server_hostname=p.hostname,limit=public_web.MAX_HEADER_BYTES)
         await before_request(url)
-        request = (f'GET {p.path or "/"} HTTP/1.1\r\nHost: {p.netloc}\r\nUser-Agent: noosforge-public-surface/1.0\r\n'
+        request = (f'GET {p.path or "/"} HTTP/1.1\r\nHost: {p.netloc}\r\nUser-Agent: noospire-public-surface/1.0\r\n'
                    'Accept: text/html,application/xhtml+xml\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n').encode('ascii')
         writer.write(request); result['bytes_sent'] = len(request); await writer.drain()
         head = await reader.readuntil(b'\r\n\r\n'); result['bytes_received'] = len(head)

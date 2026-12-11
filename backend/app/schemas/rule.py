@@ -1,7 +1,7 @@
 """Pydantic V2 schemas for YAML Detection Rules, Schema Validation,
 
 Test Fixture Execution, and Lifecycle Governance.
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

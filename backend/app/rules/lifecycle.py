@@ -2,7 +2,7 @@
 
 Enforces formal state progression (draft -> in_review -> approved -> active -> deprecated/disabled),
 separation of duties (author != reviewer), schema validation, test fixture verification, and audit logging.
-Conforms to Noosforge Sentinel R4 specifications.
+Conforms to Noospire Sentinel R4 specifications.
 """
 
 from __future__ import annotations

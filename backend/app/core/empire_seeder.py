@@ -245,7 +245,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Disable anonymous public ListObjects policy in MinIO and enforce presigned URL expiration tokens for private materials.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 4",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 4",
                     "affected_hosts": ["voh.empire.edu.vn", "mh.empire.edu.vn"],
                     "downloaded_assets": "68/69 Official Exam PDFs & Answer keys (180.89 MB)",
                     "bucket_listing_allowed": True,
@@ -269,7 +269,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Implement strict backend authorization checks on all API endpoints; never rely on frontend UI hiding for security boundaries.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 5",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 5",
                     "exploit_proof": "empire_admin_unhider.js DOM manipulation unlocks admin portal UI",
                     "master_admin_id": "bbb30e49379347e3a37a84c851fb7fa4",
                 },
@@ -292,7 +292,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Unify authentication error messages ('Invalid email or password'), enforce progressive delay, and mandate password changes upon initial enrollment.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 6",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 6",
                     "enumerated_profiles": "40 Developer, Technical & Admin profiles uncovered",
                     "weak_default_passwords_identified": "07 VIP Accounts compromised (197,000,000 VND curriculum value)",
                 },
@@ -315,7 +315,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Enforce authentication on /social/v2/* group member queries and paginate public member lists with strict rate limiting.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 7",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 7",
                     "groups_harvested": "13 Community Groups (>207,000 members)",
                     "internal_dev_group_exposed": "NhA3m dev web (38 members)",
                 },
@@ -338,7 +338,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Restrict course content detail payloads to users with verified active enrollment claims.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 8",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 8",
                     "extracted_content": "10 Core Courses, 120 Chapters, 512 Lessons, 2,223 Videos, 2,195 PDFs",
                 },
             },
@@ -360,7 +360,7 @@ async def seed_empire_ecosystem(session: AsyncSession) -> None:
                 ),
                 "remediation": "Purge internal secrets from frontend builds and implement automated secret scanning in the CI/CD pipeline.",
                 "evidence": {
-                    "audit_report_ref": "NOOSFORGE-BCONS-002 Chapter 9",
+                    "audit_report_ref": "NOOSPIRE-BCONS-002 Chapter 9",
                     "source_file": "harvested_assets/empire_index-DuvG8e9o.js",
                 },
             },

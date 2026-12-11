@@ -1,0 +1,18 @@
+id: edurange-cors-reflect-credentials
+info:
+  name: CORS reflects arbitrary origin with credentials
+  author: noospire
+  severity: medium
+  tags: misconfig,cors
+http:
+  - method: GET
+    path: ["{{BaseURL}}/"]
+    headers:
+      Origin: "https://evil.example"
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - "contains(tolower(all_headers), 'access-control-allow-origin: https://evil.example')"
+          - "contains(tolower(all_headers), 'access-control-allow-credentials: true')"
+        condition: and

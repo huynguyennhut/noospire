@@ -1,4 +1,4 @@
-"""NOOSFORGE Security Intelligence — Empire End-to-End Vertical Slice Verifier.
+"""NOOSPIRE Security Intelligence — Empire End-to-End Vertical Slice Verifier.
 
 Tests all 10 core subsystem capabilities:
 1. Database initialization and Empire ecosystem seeding.
@@ -68,7 +68,7 @@ def log_fail(message: str):
 
 async def run_e2e_verification():
     print(f"{Colors.BOLD}===================================================================={Colors.RESET}")
-    print(f"{Colors.BOLD}   NOOSFORGE SECURITY INTELLIGENCE — EMPIRE E2E VERIFICATION SUITE{Colors.RESET}")
+    print(f"{Colors.BOLD}   NOOSPIRE SECURITY INTELLIGENCE — EMPIRE E2E VERIFICATION SUITE{Colors.RESET}")
     print(f"{Colors.BOLD}===================================================================={Colors.RESET}")
 
     # Step 1: Database Initialization & Seeding

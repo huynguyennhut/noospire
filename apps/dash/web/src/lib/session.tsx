@@ -6,7 +6,7 @@ import { api, ApiError, asList, useQuery } from './api';
 import type { Action, AuthMe, OrgMe, OrgStatus, Project } from './types';
 
 /** Actions still allowed while an org is SUSPENDED (server gate: every unsafe method → 403 org_suspended). */
-const READ_ONLY_ACTIONS: Action[] = ['org.read', 'member.read', 'project.read', 'asset.read', 'finding.read', 'exception.read', 'source.read', 'report.read', 'audit.read'];
+const READ_ONLY_ACTIONS: Action[] = ['org.read', 'member.read', 'project.read', 'asset.read', 'finding.read', 'exception.read', 'source.read', 'report.read', 'audit.read', 'intel.read', 'posture.read', 'task.read']; // + S4 reads
 
 interface SessionValue {
   me: AuthMe | null;

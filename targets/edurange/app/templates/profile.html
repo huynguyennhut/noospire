@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Profile — EduRange{% endblock %}
+{% block content %}
+  <div class="card">
+    <h3>{{ profile.full_name or profile.username }}</h3>
+    <p class="muted">Role: {{ profile.role }}</p>
+    <p>Email: {{ profile.email }}</p>
+    <p>Phone: {{ profile.phone }}</p>
+    <p>Address: {{ profile.address }}</p>
+    <p>Bio: {{ profile.bio }}</p>
+    <p class="muted">Account API: <code>/api/users/{{ profile.id }}</code></p>
+  </div>
+{% endblock %}

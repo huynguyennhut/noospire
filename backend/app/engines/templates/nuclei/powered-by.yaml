@@ -1,10 +1,10 @@
-id: noosforge-public-powered-by
+id: noospire-public-powered-by
 info:
   name: Public response advertises framework metadata
-  author: noosforge
+  author: noospire
   severity: info
   description: Captured public header metadata only; no vulnerable version or exploitation is established.
-  tags: passive,headers,noosforge
+  tags: passive,headers,noospire
 http:
   - method: GET
     path:

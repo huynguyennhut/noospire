@@ -1,5 +1,5 @@
 /**
- * NOOSFORGE Security Intelligence — Milestone 6 Empirical Challenger & Stress Harness
+ * NOOSPIRE Security Intelligence — Milestone 6 Empirical Challenger & Stress Harness
  * 
  * Adversarial test suite covering:
  * 1. Dashboard Interactive State Flows (Time range switching, latency/refresh concurrency, SVG tooltip edge boundaries)
@@ -20,7 +20,7 @@ const ReactDOMServer = require('../frontend/node_modules/react-dom/server');
 const API_BASE = 'http://127.0.0.1:8000/api/v1';
 
 console.log('='.repeat(80));
-console.log('NOOSFORGE M6 EMPIRICAL CHALLENGER & ADVERSARIAL STRESS HARNESS');
+console.log('NOOSPIRE M6 EMPIRICAL CHALLENGER & ADVERSARIAL STRESS HARNESS');
 console.log('='.repeat(80));
 
 let passCount = 0;

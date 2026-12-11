@@ -2,7 +2,7 @@
 
 Maintains bidirectional correlation mapping between ecosystem-specific vulnerability identifiers
 (e.g. GHSA-..., PYSEC-..., RUSTSEC-...) and canonical CVE IDs (e.g. CVE-2021-44228).
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations

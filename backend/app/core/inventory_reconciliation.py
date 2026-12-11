@@ -170,7 +170,7 @@ def reconcile(assets: list[dict], proofs: list[dict], scopes: list[dict]) -> dic
                          "Estate-wide authorization exists; establish actual Empire ownership and exact technical scope before execution"})
     counts = {key: 0 for key in ("OWNER_DESIGNATED_PRIMARY", "SEEDED_OR_TEST", "UNKNOWN_OR_UNVERIFIED")}
     counts.update(Counter(r["classification"] for r in rows))
-    return {"schema": "noosforge.inventory-reconciliation/1", "observed_at": now.isoformat(),
+    return {"schema": "noospire.inventory-reconciliation/1", "observed_at": now.isoformat(),
             "database_modified": False, "network_requests": 0,
             "scope_source": SCOPE_SOURCE, "owner_designated_production_targets": [PRIMARY_TARGET],
             "assessment_authorization": {"scope": "ALL_EMPIRE_OWNED_INFRASTRUCTURE",

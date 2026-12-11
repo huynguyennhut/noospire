@@ -27,8 +27,8 @@ TEMPLATE_FILES = ('powered-by.yaml', 'server-version.yaml')
 TEMPLATE_SHA256 = 'c20fff0a0bd12a15273458ac3d84a37e803b445739f8966abf9cd8e99ba5ed02'
 RULES = {'NUCLEI-SERVER-VERSION':'Public response advertises a server version',
          'NUCLEI-POWERED-BY':'Public response advertises a framework header'}
-MATCHERS = {'noosforge-public-server-version':'NUCLEI-SERVER-VERSION',
-            'noosforge-public-powered-by':'NUCLEI-POWERED-BY'}
+MATCHERS = {'noospire-public-server-version':'NUCLEI-SERVER-VERSION',
+            'noospire-public-powered-by':'NUCLEI-POWERED-BY'}
 BINARY = ROOT / f'storage/tools/nuclei/{VERSION}/nuclei'
 
 

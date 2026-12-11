@@ -1,4 +1,4 @@
-"""Durable Security Event Model for Noosforge Sentinel.
+"""Durable Security Event Model for Noospire Sentinel.
 
 Provides monotonically ordered event records supporting Last-Event-ID cursor replay,
 high-volume multi-engine audit trails, and multi-replica event bus dispatch.

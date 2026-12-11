@@ -78,7 +78,7 @@ cron scheduling, remote D1), `ALLOW_SIGNUP=false`, last-SUPERADMIN guard (see `d
 - `wrangler.jsonc` (tenant `noospire-dash`) and `wrangler.admin.jsonc` (`noospire-admin`), envs demo/staging/production,
   both bind the **same** D1 per env. Staging/production D1 ids are filled in; **no R2 binding** in staging/production,
   so reports live in D1 `report_blobs`.
-- Hosts: `noospire-dash[-staging].noosguard.workers.dev`, `noospire-admin[-staging].noosguard.workers.dev`
+- Hosts since 2026-12-11: `dash.noospire.workers.dev`, `admin.noospire.workers.dev`. At the time of this audit: `noospire-dash[-staging].noosguard.workers.dev`, `noospire-admin[-staging].noosguard.workers.dev`
   (`docs/DEPLOY.md`). The account also runs NoosGuard Workers named `dash`/`admin` — never reuse those names.
 - Cron `*/15 * * * *` on the tenant Worker only. Secrets: none required today; `DATA_KEY`, `RESEND_API_KEY`,
   OAuth ids, `ANTHROPIC_API_KEY` are declared in `Env` (`worker/lib/types.ts`) for S1/S6.

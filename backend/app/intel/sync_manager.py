@@ -2,7 +2,7 @@
 
 Orchestrates multi-source ingestion (NVD 2.0, CISA KEV, FIRST EPSS, OSV, GHSA),
 alias graph resolution, non-destructive database upserts, and offline seed fallbacks.
-Conforms to Noosforge Sentinel R3 specifications.
+Conforms to Noospire Sentinel R3 specifications.
 """
 
 from __future__ import annotations

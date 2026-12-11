@@ -6,6 +6,8 @@ import { useI18n } from '../i18n';
 import { ENVIRONMENTS, type Overview, type FreshState } from '../lib/types';
 import { Empty, Frame, Loadable, Notice, PageHead, Pill, Segmented, SevCells, useDocTitle, type Tone } from '../components/ui';
 import { useOrgHref } from '../components/Shell';
+import { OpsCharts, OpsNews, OpsTop, useOps } from './OverviewOps';
+import { PosturePanel } from './Intel'; // intel agent (S4)
 
 const FRESH_TONE: Record<FreshState, Tone> = { never: 'neutral', fresh: 'ok', stale: 'wait', error: 'bad' };
 
@@ -67,6 +69,7 @@ export function OverviewPage() {
     return d.toISOString();
   }, [range]);
   const q = useQuery<Overview>(`/orgs/${org.orgId}/overview${qs({ project_id: org.projectId, environment: env, from })}`);
+  const ops = useOps(Number(range));
   useEffect(() => { try { localStorage.setItem('nd.lastOrg', org.orgId); } catch { /* ignore */ } }, [org.orgId]);
 
   return (
@@ -95,6 +98,8 @@ export function OverviewPage() {
                   action={<Link className="btn btn-primary" to={href('onboarding')}>{t('onb.cta.button')}</Link>} />
               </Frame>
             ) : null}
+            <OpsTop q={ops} />
+            <PosturePanel />
             <div className="strip" role="list">
               <div className="strip-item" role="listitem">
                 <span className="strip-label">{t('ov.assets')}</span>
@@ -114,6 +119,8 @@ export function OverviewPage() {
               </div>
             </div>
 
+            <OpsCharts q={ops} />
+
             <div className="grid-2-1">
               <Frame title={t('ov.trend')} sub={t('ov.trend.sub')}>
                 <TrendChart trend={d.trend} days={Number(range)} />
@@ -132,6 +139,8 @@ export function OverviewPage() {
                 )}
               </Frame>
             </div>
+
+            <OpsNews q={ops} />
 
             <Frame title={t('ov.sources')} sub={t('ov.sources.sub')} flush
               actions={<Link className="btn btn-ghost btn-sm" to={href('sources')}>{t('nav.sources')}</Link>}>

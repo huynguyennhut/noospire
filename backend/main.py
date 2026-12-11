@@ -49,6 +49,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import AsyncSessionLocal, init_db
 from backend.app.core.dispatcher import AsyncWorkerDispatcher, get_dispatcher
 from backend.app.core.monitor_scheduler import get_monitor_scheduler
+from backend.app.core.report_worker import get_report_worker
 
 logger = logging.getLogger("sentinel.api")
 
@@ -57,7 +58,7 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
 
 def _runs(component: str) -> bool:
-    """SENTINEL_PROCESS_ROLE: all | api | worker | scheduler (comma-separated allowed)."""
+    """SENTINEL_PROCESS_ROLE: all | api | worker | scheduler | report_worker (comma-separated allowed)."""
     roles = {r.strip().lower() for r in settings.PROCESS_ROLE.split(",")}
     return "all" in roles or component in roles
 
@@ -73,6 +74,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         dispatcher.start()
         started_worker = True
 
+    # Report worker for async report generation
+    report_worker = get_report_worker()
+    started_report_worker = False
+    if _runs("report_worker") or _runs("worker"):
+        report_worker.start()
+        started_report_worker = True
+
     # Milestone 4: the monitor scheduler (slot claims + reaper) replaces the legacy DailySchedule engine.
     scheduler_engine = get_monitor_scheduler()
     started_scheduler = False
@@ -80,13 +88,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         scheduler_engine.start()
         started_scheduler = True
 
-    app.state.components = {"worker": started_worker, "scheduler": started_scheduler}
+    app.state.components = {
+        "worker": started_worker,
+        "report_worker": started_report_worker,
+        "scheduler": started_scheduler,
+    }
     yield
 
     if started_scheduler:
         await scheduler_engine.stop()
     if started_worker:
         await dispatcher.stop()
+    if started_report_worker:
+        await report_worker.stop()
 
 
 def _error_body(request: Request, status_code: int, detail, code: str) -> JSONResponse:

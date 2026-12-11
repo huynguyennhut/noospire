@@ -32,7 +32,7 @@ print("=== INSPECTING BROWSER CONSOLE & DOM ON LIVE PAGES ===")
 has_any_crash = False
 
 for p in pages:
-    url = f"https://noosforge-soc.pages.dev{p}"
+    url = f"https://noospire-soc.pages.dev{p}"
     driver.get(url)
     time.sleep(3)
     

@@ -29,13 +29,13 @@ def environment(directory: Path, *, create: bool) -> dict:
             raise ValueError("Refusing a non-empty directory without an assessment-lab marker")
         directory.mkdir(parents=True, mode=0o700, exist_ok=True)
         directory.chmod(0o700)
-        config = {"kind": "noosforge-isolated-ui-lab/1", "secret": secrets.token_urlsafe(48),
+        config = {"kind": "noospire-isolated-ui-lab/1", "secret": secrets.token_urlsafe(48),
                   "password": secrets.token_urlsafe(24), "owner": "owner@pilot-test.invalid"}
         fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as handle:
             json.dump(config, handle)
     config = json.loads(marker.read_text())
-    if config.get("kind") != "noosforge-isolated-ui-lab/1":
+    if config.get("kind") != "noospire-isolated-ui-lab/1":
         raise ValueError("Not an isolated assessment lab")
     env = checks.isolated_env(directory)
     env.update(SENTINEL_SECRET_KEY=config["secret"],

@@ -17,8 +17,8 @@ const vi = {
   'run.tokenWarn': 'Sao chép ngay và lưu vào biến môi trường NOOSPIRE_RUNNER_TOKEN của runner. Bạn sẽ không xem lại được.', 'run.tokenDone': 'Tôi đã lưu token',
   'run.engines': 'Engine quảng bá', 'run.heartbeat': 'Heartbeat', 'run.online': 'Trực tuyến', 'run.offline': 'Ngoại tuyến', 'run.disabledSt': 'Đã vô hiệu',
   'run.leased': 'Đang giữ', 'run.disable': 'Vô hiệu', 'run.enable': 'Kích hoạt', 'run.empty': 'Chưa có runner', 'run.copy': 'Sao chép',
-  'job.title': 'Job quét', 'job.lede': 'Mọi job của mọi tổ chức (chỉ siêu dữ liệu, không có phát hiện hay bằng chứng).',
-  'job.created': 'Tạo lúc', 'job.org': 'Tổ chức', 'job.engine': 'Engine', 'job.status': 'Trạng thái', 'job.attempts': 'Lượt', 'job.target': 'Mục tiêu',
+  'job.title': 'Job quét', 'job.lede': 'Mọi job của mọi doanh nghiệp (chỉ siêu dữ liệu, không có phát hiện hay bằng chứng).',
+  'job.created': 'Tạo lúc', 'job.org': 'Doanh nghiệp', 'job.engine': 'Engine', 'job.status': 'Trạng thái', 'job.attempts': 'Lượt', 'job.target': 'Mục tiêu',
   'job.by': 'Đang giữ bởi', 'job.error': 'Lỗi', 'job.retry': 'Chạy lại', 'job.cancel': 'Huỷ', 'job.empty': 'Không có job', 'job.all': 'Tất cả',
   'job.reasonPrompt': 'Lý do (≥ 5 ký tự):', 'job.done': 'Đã cập nhật job',
 };

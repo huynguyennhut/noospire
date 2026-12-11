@@ -115,12 +115,16 @@ export function requireSuperadmin(c: AdminCtx): void {
 export type PlatformAction =
   | 'admin.login' | 'admin.login_failed' | 'admin.logout'
   | 'org.approve' | 'org.reject' | 'org.suspend' | 'org.reactivate' | 'org.plan_set' | 'org.limits_set'
-  | 'user.disable' | 'user.enable' | 'user.sessions_revoke'
+  | 'user.disable' | 'user.enable' | 'user.sessions_revoke' | 'user.email_verify' | 'org.ownership_attest' | 'org.ownership_attest_revoke'
   | 'admin.grant' | 'admin.revoke'
   // Additive (identity, round 3):
   | 'admin.mfa_enrolled' | 'admin.mfa_verified' | 'admin.mfa_failed' | 'admin.recovery_used' | 'admin.recovery_regenerated'
   | 'admin.step_up' | 'admin.step_up_failed' | 'admin.passkey_added' | 'admin.passkey_removed' | 'admin.passkey_failed'
-  | 'admin.password_change' | 'admin.password_change_failed';
+  | 'admin.password_change' | 'admin.password_change_failed'
+  // Additive (unified sign-in + bot access, 0014):
+  | 'admin.sso_login' | 'admin.sso_issue' | 'org.bot_key_issue' | 'org.bot_key_revoke' | 'bot.admin_action'
+  // Additive (platform operations, 0017):
+  | 'platform.settings_set' | 'platform.mail_test' | 'platform.mail_resend' | 'bot.broadcast' | 'org.ownership_request_approve' | 'org.ownership_request_reject';
 
 export async function platformAudit(db: D1Database, e: {
   admin: AdminUser | null; action: PlatformAction; orgId?: string | null; objectType?: string; objectId?: string; meta?: Record<string, unknown>;

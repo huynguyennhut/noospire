@@ -1,4 +1,7 @@
 // OWNER: ingest agent (round 1), tenant agent (round 2: job_runs heartbeat). Cron entry: source lateness, exception expiry, digests, retention.
+import { liveTick } from '../lib/live';
+import { newsTick } from '../lib/news';
+import { pumpBatches, runAutomationTick } from '../lib/automation';
 import { deleteReports } from '../lib/report-store';
 import type { Env } from '../lib/types';
 import { auditStmt } from '../lib/audit';
@@ -8,6 +11,16 @@ import { runChunked } from '../lib/ingest-core';
 import { redact } from '../lib/redact';
 import { runWorkerJobs } from '../lib/orchestrator';
 import { recheckOwnership } from '../lib/ownership';
+import { runIntelCron } from '../lib/intel';
+import { settleRechecks } from '../lib/remediation';
+import { snapshotPostures } from '../lib/posture';
+import { runMonitorTick } from '../lib/monitors'; // S5
+import { dispatchNotifications } from '../lib/notify'; // S5
+import { ensureWebhook, HOST_STALE_MS, hostFailover, hostSeen } from '../lib/telegram/webhook';
+import { processReportJobs } from '../lib/telegram/report-jobs';
+import { statusCardsTick } from '../lib/telegram/status-card';
+import { pollScanWatches } from '../lib/telegram/commands/scan'; // Telegram bot scan progress
+import { purgeEphemeral } from '../lib/telegram/commands/engines'; // 0014 self-deleting bot messages
 
 const PURGE_LIMIT = 5000; // rows per table per org per run; the next run continues.
 
@@ -72,6 +85,14 @@ export async function purgeRetention(env: Env, nowIso: string): Promise<{ orgs: 
     const cutoff = addDays(nowIso, -days);
     const counts: PurgeCounts = { imports: 0, finding_events: 0, audit_log: 0, reports: 0, r2_objects: 0 };
 
+    const deliveries = (await db.prepare('SELECT id, artifact, request FROM telegram_report_jobs WHERE org_id = ? AND created_at < ? AND status IN (\'SENT\',\'FAILED\') LIMIT 500')
+      .bind(o.id, cutoff).all<{ id: string; artifact: string | null; request: string }>()).results;
+    for (const delivery of deliveries) {
+      const req = JSON.parse(delivery.request) as { kind: string };
+      const artifact = delivery.artifact ? JSON.parse(delivery.artifact) as { key?: string } : null;
+      if (req.kind === 'BUG' && artifact?.key?.startsWith(`orgs/${o.id}/reports/`)) await deleteReports(env, [artifact.key]);
+      await db.prepare('DELETE FROM telegram_report_jobs WHERE id = ? AND org_id = ?').bind(delivery.id, o.id).run();
+    }
     const reports = (await db.prepare('SELECT id, r2_key FROM reports WHERE org_id = ? AND created_at < ? LIMIT 500')
       .bind(o.id, cutoff).all<{ id: string; r2_key: string }>()).results;
     if (reports.length) {
@@ -114,10 +135,30 @@ async function runDeletes(db: D1Database, stmts: D1PreparedStatement[]): Promise
 
 export const JOB_NAME = 'scheduled';
 export const ENGINE_CRON = '* * * * *';
-
+/** PDF reports need more CPU than a Worker may use (exceededCpu, 2026-12-10): a live bot host makes them instead. */
+export const reportsTick = async (env: Env) => (env.APP_ENV === 'production' && (await hostSeen(env)) > Date.now() - HOST_STALE_MS ? 'bot_host' as const : processReportJobs(env));
 export async function runScheduled(env: Env, when: Date, cron?: string): Promise<Record<string, unknown>> {
   // Additive (orchestrator): the every-minute trigger only drives Worker scan jobs (no job_runs heartbeat row).
-  if (cron === ENGINE_CRON) return { at: when.toISOString(), engines: await runWorkerJobs(env, 25_000) };
+  if (cron === ENGINE_CRON) {
+    // S5: due monitors → runs, then engines, then notification dispatch. Each step is isolated.
+    const out: Record<string, unknown> = { at: when.toISOString() };
+    out.monitors = await runMonitorTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.batches = await pumpBatches(env).catch(() => ({ error: 'batch_dispatch_failed' }));
+    out.engines = await runWorkerJobs(env, 20_000, runId => pollScanWatches(env, 25, runId).then(() => undefined));
+    // Telegram bot: in-place progress/result cards for scans started from a chat (lib/telegram/commands/scan.ts).
+    out.telegram = await pollScanWatches(env).catch((e) => ({ error: redact(String(e), 200) }));
+    out.batches = await pumpBatches(env).catch(() => ({ error: 'batch_dispatch_failed' }));
+    out.reports = await reportsTick(env).catch(() => ({ error: 'report_dispatch_failed' }));
+    out.notifications = await dispatchNotifications(env, when, 5_000).catch((e) => ({ error: redact(String(e), 200) }));
+    out.tg_ephemeral = await purgeEphemeral(env).catch((e) => ({ error: redact(String(e), 200) }));
+    if (env.APP_ENV === 'production') out.bot_host = await hostFailover(env).catch(() => ({ error: 'bot_host' }));
+    out.status_cards = await statusCardsTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.live = await liveTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.news = await newsTick(env, when).catch((e) => ({ error: redact(String(e), 200) }));
+    out.automation = await runAutomationTick(env, when).catch((e) => ({ error: redact(String(e), 200) })); // 0015
+    return out;
+  }
+
   const nowIso = (isNaN(when.getTime()) ? new Date() : when).toISOString();
   const startedAt = now();
   const summary: Record<string, unknown> = { at: nowIso, started_at: startedAt };
@@ -133,8 +174,17 @@ export async function runScheduled(env: Env, when: Date, cron?: string): Promise
   await step('exceptions', () => expireDueExceptions(env.DB, nowIso));
   await step('digests', () => writeDigests(env.DB, nowIso));
   await step('retention', () => purgeRetention(env, nowIso));
-  await step('engines', () => runWorkerJobs(env, 10_000)); // orchestrator: also drains Worker scan jobs
+  await step('engines', () => runWorkerJobs(env, 10_000, runId => pollScanWatches(env, 25, runId).then(() => undefined)));
+  await step('telegram', () => pollScanWatches(env));
+  await step('reports', () => reportsTick(env)); // orchestrator: also drains Worker scan jobs
   await step('ownership_recheck', () => recheckOwnership(env, new Date(nowIso)));
+  // Additive (intel, S4): feed sync (gated by intelCronEnabled), re-check results, daily posture snapshots.
+  await step('intel', () => runIntelCron(env, new Date(nowIso)));
+  await step('rechecks', () => settleRechecks(env.DB));
+  await step('posture_snapshots', () => snapshotPostures(env.DB, nowIso));
+  await step('monitors', () => runMonitorTick(env, new Date(nowIso))); // S5
+  await step('telegram_webhook', async () => (env.APP_ENV === 'production' ? ensureWebhook(env) : 'skipped'));
+  await step('notifications', () => dispatchNotifications(env, new Date(nowIso))); // S5
   if (errors.length) summary.errors = errors;
   const finishedAt = now();
   summary.finished_at = finishedAt;

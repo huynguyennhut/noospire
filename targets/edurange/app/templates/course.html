@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ course.title }} — EduRange{% endblock %}
+{% block content %}
+  <div class="card">
+    <h3>{{ course.title }}</h3>
+    <p class="muted">{{ course.description }}</p>
+  </div>
+
+  <div class="card">
+    <h3>Lessons</h3>
+    {% for l in lessons %}
+      <details>
+        <summary>{{ l.order_idx }}. {{ l.title }}</summary>
+        <p class="muted">{{ l.content }}</p>
+      </details>
+    {% else %}
+      <p class="muted">No lessons published.</p>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>Reviews</h3>
+    {% for r in reviews %}
+      <p><strong>{{ r.username }}</strong> — {{ r.rating }}/5</p>
+      {# VULN: stored XSS — review comment rendered with |safe (unescaped). #}
+      <div class="muted">{{ r.comment | safe }}</div>
+      <hr style="border-color:var(--line)">
+    {% else %}
+      <p class="muted">No reviews yet.</p>
+    {% endfor %}
+    {% if user %}
+      <form method="post" action="/courses/{{ course.id }}/review">
+        <label>Rating (1-5)</label>
+        <input name="rating" type="number" min="1" max="5" value="5">
+        <label>Comment</label>
+        <textarea name="comment" rows="3"></textarea>
+        <button type="submit">Post review</button>
+      </form>
+    {% else %}
+      <p class="muted"><a href="/login">Log in</a> to leave a review.</p>
+    {% endif %}
+  </div>
+{% endblock %}
