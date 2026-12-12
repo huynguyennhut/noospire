@@ -1,5 +1,7 @@
 # EMPIRE PENTEST CHECKLIST — TOOL COVERAGE & EXECUTION MATRIX
 
+> **v2.0 note (2026-12-12):** this matrix covers only the 39 v1 checks and describes the legacy `backend/app/scanners/` engines, which are not certified for Empire production ([reconciliation](docs/audit/EMPIRE_PRODUCTION_RECONCILIATION.md)). The current case list, automation targets and evidence status are in the [EdTech Pentest Framework v2.0 master checklist](EMPIRE_PENTEST_CHECKLIST.md).
+
 **Document Version**: 1.0.0  
 **Target Architecture**: Multi-Engine Process-Isolated Vulnerability Scanner Framework  
 **Process Execution Security Invariant**: `shell=False` across all subprocess invocations  

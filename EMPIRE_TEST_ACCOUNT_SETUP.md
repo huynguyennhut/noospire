@@ -1,5 +1,7 @@
 # EMPIRE EDUCATIONAL PLATFORM — SYNTHETIC TEST ACCOUNT & IDENTITY SETUP GUIDE
 
+> **v2.0 note (2026-12-12):** the EdTech Pentest Framework v2.0 needs more personas than the three seeded here (Teacher, School Admin, Parent, Support, second tenant). See the [execution plan §3](docs/pentest/EXECUTION_PLAN.md#3-testing-environments-required-access-and-test-data). Real Empire test identities must come from Empire through a designated secret store. The seeded `@empire.local` identities are synthetic fixtures, not Empire accounts.
+
 **Document Version**: 1.0.0  
 **Target Subsystems**: Synthetic Test Harness (`API-001`, `API-005`), BOLA/IDOR & BFLA Validation  
 **Identity Model**: `SyntheticIdentity` (`backend/app/models/synthetic_identity.py`)  

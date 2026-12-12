@@ -35,6 +35,7 @@ import { automationRoutes, batchRoutes } from './routes/automation'; // 0015
 import notifications from './routes/notifications';
 import integrations from './routes/integrations';
 import ai from './routes/ai'; // AI (S6)
+import pentest from './routes/pentest'; // pentest checklist (0027)
 
 const app = new Hono<AppEnv>();
 
@@ -83,6 +84,7 @@ app.route('/api/orgs/:orgId/ai', ai); // AI (S6)
 app.route('/api/orgs/:orgId/intel', intel);
 app.route('/api/orgs/:orgId/tasks', tasks);
 app.route('/api/orgs/:orgId/posture', posture);
+app.route('/api/orgs/:orgId/pentest', pentest); // 0027
 app.route('/api/orgs/:orgId', scans); // /scan-profiles, /engines, /scans/*, /finding-evidence/:id
 
 app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: 'Not found' } }, 404));

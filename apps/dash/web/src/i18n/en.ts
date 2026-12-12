@@ -2,12 +2,14 @@ import { intelEn } from './intel';
 import { idEn } from './identity';
 import type { TKey } from './vi';
 import { ownEn } from './own';
+import { pentestEn } from './pentest';
 
 // English dictionary. Typed against the Vietnamese keys so every key exists.
 export const en: Record<TKey, string> = {
   ...intelEn, // intel agent (S4)
   ...idEn, // identity (round 3)
   ...ownEn, // assets agent (round 3)
+  ...pentestEn, // pentest checklist (0027)
   'app.name': 'Noospire Dash',
   'app.skip': 'Skip to main content',
 

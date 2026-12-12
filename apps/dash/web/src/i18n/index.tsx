@@ -13,6 +13,7 @@ const CODE_ERRORS = new Set([
   'quota_assets', 'quota_members', 'quota_projects', 'quota_reports',
   'org_pending', 'org_rejected', 'org_suspended', 'org_inactive', 'account_exists',
   'email_unverified', 'invalid_token', 'invalid_password', // identity (round 3)
+  'evidence_required', 'actual_result_required', 'reason_required', 'na_not_allowed', 'unknown_finding', 'round_completed', // pentest (0027)
 ]);
 
 function interpolate(s: string, vars?: Vars): string {

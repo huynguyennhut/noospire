@@ -1,5 +1,7 @@
 # EMPIRE EDUCATIONAL PLATFORM — AUDIT REPORTING & RISK SCORING METHODOLOGY
 
+> **v2.0 note (2026-12-12):** this document describes the in-app risk score. For pentest findings, use the severity & risk model (five levels, EdTech modifiers, evidence-based CVSS v4.0) in the [execution plan](docs/pentest/EXECUTION_PLAN.md#7-severity--risk-model) and the [vulnerability report template](docs/pentest/VULNERABILITY_REPORT_TEMPLATE.md), part of the EdTech Pentest Framework v2.0.
+
 **Document Version**: 2.4.0  
 **Reporting Engine**: NOOSPIRE Security Intelligence Multi-Format Publisher  
 **Methodology Standard**: CVSS v3.1 / FIRST EPSS / CISA KEV / OWASP Risk Rating  

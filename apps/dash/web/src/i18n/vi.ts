@@ -2,11 +2,13 @@ import { intelVi } from './intel';
 import { idVi } from './identity';
 // Vietnamese is the default UI language. Keys are flat; `{name}` placeholders are interpolated.
 import { ownVi } from './own';
+import { pentestVi } from './pentest';
 
 export const vi = {
   ...intelVi, // intel agent (S4)
   ...idVi, // identity (round 3)
   ...ownVi, // assets agent (round 3): ownership/scope/onboarding/endpoints
+  ...pentestVi, // pentest checklist (0027)
   'app.name': 'Noospire Dash',
   'app.skip': 'Bỏ qua tới nội dung chính',
 

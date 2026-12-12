@@ -23,6 +23,7 @@ import { AiAskPage } from './pages/AiAsk'; // AI (S6)
 import { MonitoringPage } from './pages/Monitoring'; // S5
 import { NotificationsPage } from './pages/Notifications'; // S5
 import { IntelPage, TasksPage } from './pages/Intel'; // intel agent (S4)
+import { PentestPage } from './pages/Pentest'; // pentest checklist (0027)
 import { SsoPage } from './pages/Sso'; // unified sign-in
 
 function UnauthorizedBridge() {
@@ -82,6 +83,7 @@ function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="intel" element={<IntelPage />} />
           <Route path="tasks" element={<TasksPage />} />
+          <Route path="pentest" element={<PentestPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="settings" element={<SettingsPage />} />

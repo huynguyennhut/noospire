@@ -31,7 +31,9 @@ export type AuditAction =
   // Additive (unified sign-in + bot access, 0014):
   | 'auth.sso_issue' | 'auth.sso_login' | 'bot.activate' | 'bot.activate_failed' | 'bot.key_issued'
   // Additive (automation, 0015):
-  | 'scan.batch' | 'scan.batch_cancel' | 'automation.update';
+  | 'scan.batch' | 'scan.batch_cancel' | 'automation.update'
+  // Additive (pentest checklist, 0027):
+  | 'pentest.round_create' | 'pentest.round_update' | 'pentest.result';
 
 export interface AuditEntry {
   orgId: string | null;

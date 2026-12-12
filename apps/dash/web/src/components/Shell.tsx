@@ -67,6 +67,7 @@ const NAV: { path: string; key: TKey; icon: IconName; perm: Action }[] = [
   { path: 'ai', key: 'nav.ai', icon: 'search', perm: 'finding.read' }, // AI (S6)
   { path: 'intel', key: 'nav.intel', icon: 'shield', perm: 'intel.read' as Action }, // intel (S4)
   { path: 'tasks', key: 'nav.tasks', icon: 'check', perm: 'task.read' as Action }, // remediation (S4)
+  { path: 'pentest', key: 'nav.pentest', icon: 'lock', perm: 'finding.read' }, // pentest checklist (0027)
   { path: 'reports', key: 'nav.reports', icon: 'reports', perm: 'report.read' },
   { path: 'audit', key: 'nav.audit', icon: 'audit', perm: 'audit.read' },
   { path: 'settings', key: 'nav.settings', icon: 'settings', perm: 'org.read' },
